@@ -18,8 +18,8 @@ func _init() -> void:
 		var script_path: String = "%s/%s" % [UNIT_DIR, file_name]
 		var script_res: Resource = ResourceLoader.load(script_path)
 		var script := script_res as GDScript
-		if script == null:
-			push_error("[run_tests] FAIL: Could not load script %s" % script_path)
+		if script == null or not script.can_instantiate():
+			push_error("[run_tests] FAIL: Could not load or instantiate script %s" % script_path)
 			total_failures += 1
 			continue
 
