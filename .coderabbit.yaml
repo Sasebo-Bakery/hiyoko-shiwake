@@ -6,7 +6,8 @@ reviews:
   # 2人開発の規模感に合わせ、細かいスタイル指摘は抑えつつバグや設計違反を拾う設定
   profile: "chill"
   # 指摘がない場合や、指摘スレッドをすべて解決したときに自動でApproveする
-  request_changes_workflow: true
+  auto_approvals:
+    enabled: true
   high_level_summary: true
   poem: false
   review_status: true
