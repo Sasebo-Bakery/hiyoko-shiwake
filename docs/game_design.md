@@ -37,7 +37,7 @@
 - 現在 BPM:
   $$\text{current\_bpm} = \text{lerp}(\text{min\_run\_bpm}, \text{max\_run\_bpm}, \text{\_heat\_ratio}) \times \text{\_drive\_factor}$$
 - `Main` がコンベアーの `speed_updated` 受信時（毎フレーム）に `RhythmAudioSystem.sync_bgm(belt_beat_pos, current_bpm)` を呼ぶ。BGM は `current_bpm ÷ bgm_source_bpm` の速度で再生し、`BGM` バスのピッチシフト（`1 ÷ 速度`）で音程を元に戻す。
-  - 再生位置は `belt_beat_pos` から求め、耳に届くまでの遅延（出力遅延＋ピッチシフト遅延＋手動補正 `bgm_timing_offset_sec`）ぶん先を鳴らす。ズレが `bgm_resync_tolerance_sec` を超えたとき、および一時停止からの再開時はシークして合わせ直す。
+  - 再生位置は `belt_beat_pos` から求め、耳に届くまでの遅延（出力遅延＋ピッチシフト遅延＋手動補正 `bgm_timing_offset_sec`）ぶん先を鳴らす。ピッチシフトは等速（`pitch_scale ≒ 1.0`）で処理がバイパスされ遅延が消えるため、その間はピッチシフト遅延を加えない。ズレが `bgm_resync_tolerance_sec` を超えたとき、一時停止からの再開時、およびバイパス状態の切替時はシークして合わせ直す。
   - 速度が `bgm_min_playback_rate` 未満（停止・ブレーキ中）とミス時のヒットストップ中は一時停止する。
 - 鳴き声用の現在コードも `sync_bgm()` 内で `belt_beat_pos` から求める（1 小節 = 4 拍）。
 

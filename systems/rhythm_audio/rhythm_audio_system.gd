@@ -51,7 +51,9 @@ var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
 var _bgm_player: AudioStreamPlayer
 var _bgm_pitch_shift: AudioEffectPitchShift
-var _bgm_latency_sec: float = 0.0
+var _bgm_output_latency_sec: float = 0.0
+var _bgm_pitch_shift_latency_sec: float = 0.0
+var _was_pitch_shift_bypassed: bool = true
 var _current_chord: int = Chord.C
 var _is_muted: bool = false
 
@@ -90,12 +92,17 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 	_bgm_player.pitch_scale = rate
 	if _bgm_pitch_shift != null:
 		_bgm_pitch_shift.pitch_scale = 1.0 / rate
+	# Godot のピッチシフトは pitch_scale ≒ 1.0 で処理をバイパスし、その間は遅延も生じない
+	var is_bypassed: bool = _bgm_pitch_shift == null or is_equal_approx(_bgm_pitch_shift.pitch_scale, 1.0)
+	var latency_sec: float = _bgm_output_latency_sec + (0.0 if is_bypassed else _bgm_pitch_shift_latency_sec)
+	var bypass_changed: bool = is_bypassed != _was_pitch_shift_bypassed
+	_was_pitch_shift_bypassed = is_bypassed
 
 	# 耳に届くまでの遅延ぶん先の位置を鳴らし、拍とひよこの到着を揃える
 	var loop_sec: float = _bgm_loop_sec()
-	var target_sec: float = fposmod(_beats_to_sec(belt_beat_pos) + _bgm_latency_sec * rate, loop_sec)
-	# 一時停止中もベルトは進むため、再開時は必ず位置を合わせ直す
-	if not _bgm_player.playing or _bgm_player.stream_paused:
+	var target_sec: float = fposmod(_beats_to_sec(belt_beat_pos) + latency_sec * rate, loop_sec)
+	# 一時停止中もベルトは進むため再開時は必ず、遅延量が切り替わったときも位置を合わせ直す
+	if not _bgm_player.playing or _bgm_player.stream_paused or bypass_changed:
 		_bgm_player.stream_paused = false
 		_bgm_player.play(target_sec)
 		return
@@ -141,7 +148,7 @@ func _setup_bgm() -> void:
 	_bgm_player.volume_db = bgm_volume_db
 	_bgm_player.stream = bgm_stream
 	add_child(_bgm_player)
-	_bgm_latency_sec = AudioServer.get_output_latency() + bgm_timing_offset_sec
+	_bgm_output_latency_sec = AudioServer.get_output_latency() + bgm_timing_offset_sec
 
 	# BGM バスのピッチシフトで、再生速度変更による音程変化を打ち消す（バスが無い単体実行時は補正なし）
 	var bus_idx: int = AudioServer.get_bus_index(BGM_BUS)
@@ -152,7 +159,7 @@ func _setup_bgm() -> void:
 		var effect: AudioEffect = AudioServer.get_bus_effect(bus_idx, i)
 		if effect is AudioEffectPitchShift:
 			_bgm_pitch_shift = effect as AudioEffectPitchShift
-			_bgm_latency_sec += _pitch_shift_latency_sec(_bgm_pitch_shift)
+			_bgm_pitch_shift_latency_sec = _pitch_shift_latency_sec(_bgm_pitch_shift)
 
 
 func _pitch_shift_latency_sec(effect: AudioEffectPitchShift) -> float:
