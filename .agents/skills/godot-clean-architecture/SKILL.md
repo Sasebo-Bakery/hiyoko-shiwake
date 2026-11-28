@@ -1,15 +1,15 @@
 ---
 name: godot-clean-architecture
 description: >-
-  Enforces clean, maintainable Godot 4 (GDScript) architecture during prototyping,
-  feature implementation, and refactoring in this project. Use this skill whenever
+  Enforces clean, maintainable Godot 4 (GDScript) architecture during feature
+  implementation and refactoring in this project. Use this skill whenever
   creating or modifying Godot scenes (.tscn), resources (.tres), or GDScript (.gd)
   files, or when designing gameplay systems, UI, and project structure.
 ---
 
 # Godot Clean Architecture Skill
 
-Godot 4（GDScript 2.0）プロジェクトにおいて、疎結合・保守性・差し替えやすさを担保するための設計および実装ガイドラインです。プロトタイピング段階であっても「後で捨てやすい・本番アセットへ差し替えやすい最小限のクリーン設計」を維持し、過剰な抽象化（YAGNI）とスパゲッティコードの両方を防ぎます。
+Godot 4（GDScript 2.0）プロジェクトにおいて、疎結合・保守性・拡張性を担保するための設計および実装ガイドラインです。過剰な抽象化（YAGNI）とスパゲッティコードの両方を防ぎ、一貫したクリーン設計を維持します。
 
 プロジェクト固有の仕様・パラメータ・責務マップは [AGENTS.md](../../../AGENTS.md) を参照してください。
 
@@ -45,7 +45,7 @@ Godot 4（GDScript 2.0）プロジェクトにおいて、疎結合・保守性�
 詳細なパターンが必要な場合は、作業内容に応じて以下のリファレンスを参照する：
 - シーン構成・ノード間通信・`.tscn` 編集の注意点 → [scene-and-node-design.md](./references/scene-and-node-design.md)
 - GDScript設計・型安全・`Resource`・状態管理 → [gdscript-architecture.md](./references/gdscript-architecture.md)
-- ディレクトリ構成・命名規則・プロトタイピングと本実装のバランス → [project-structure.md](./references/project-structure.md)
+- ディレクトリ構成・命名規則・リファクタリング基準 → [project-structure.md](./references/project-structure.md)
 
 ### 2. 実装時の禁止事項（Anti-Patterns）
 - `get_parent()` や `get_node("../../SomeNode")` のような相対パスでの親・兄弟への直接アクセス
@@ -66,4 +66,3 @@ Godot 4（GDScript 2.0）プロジェクトにおいて、疎結合・保守性�
    Select-String -Path ".\**\*.gd" -Pattern "get_parent|\.\./"
    ```
 3. **シーン整合性チェック**: `.tscn` / `.tres` を直接編集した場合、`ext_resource` / `sub_resource` のID参照と `type`、および `uid://` の整合性を確認する。
-4. **プロトタイプ境界の明示**: 仮実装（プレースホルダー素材、暫定パラメータ、簡易ロジック）を残した場合は、コード内の `# TODO:` と完了報告で明確に伝える。
