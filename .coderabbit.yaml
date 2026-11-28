@@ -13,11 +13,9 @@ reviews:
   review_status: true
 
   auto_review:
-    enabled: true
-    # 節約設定: PR作成時のみ自動レビューし、追加pushごとの自動再レビューをオフにする
-    # （修正後に再レビューしたい時は PR で `@coderabbitai review` とコメント）
-    auto_incremental_review: false
-    drafts: false
+    # 節約・お守り運用: PR作成時やpush時の自動レビューは無効化し、
+    # 見てもらいたいPRだけコメントで `@coderabbitai review` を呼ぶ
+    enabled: false
 
   # Godotの自動生成ファイルやバイナリアセットをレビュー対象外にする
   path_filters:
