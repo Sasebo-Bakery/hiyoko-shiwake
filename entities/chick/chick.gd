@@ -21,6 +21,8 @@ const MALE_COMB_COLOR: Color = Color(1.0, 0.31, 0.39)
 const MALE_WING_TIP: Color = Color(1.0, 0.49, 0.14)
 const FEMALE_WING_TIP: Color = Color(1.0, 0.98, 0.93)
 const FEMALE_HEART_COLOR: Color = Color(1.0, 0.48, 0.68)
+## ヒットストップ中の横揺れ幅（ピクセル）
+const HOLD_SHAKE_PX: float = 4.0
 
 var profile: ChickProfile
 var slot_beat: int = 0
@@ -39,6 +41,7 @@ var _fly_arc_height: float = 70.0
 var _spin_speed: float = 0.0
 var _drop_velocity: Vector2 = Vector2.ZERO
 var _shake_timer: float = 0.0
+var _hold_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -109,6 +112,12 @@ func launch_sorted(target_world_pos: Vector2, is_correct: bool) -> void:
 	queue_redraw()
 
 
+func hold_pose(duration_sec: float) -> void:
+	## ヒットストップ：飛び出しポーズのまま一瞬止めて震わせる（桜井 #047 受けた側を震わせる）
+	## ベルトとBGMの拍は止めない（リズム同期を崩さないため）
+	_hold_timer = duration_sec
+
+
 func launch_drop_off() -> void:
 	state = State.DROPPING
 	_fly_elapsed = 0.0
@@ -131,6 +140,10 @@ func _process(delta: float) -> void:
 				_visual_offset = Vector2(0.0, -sin(_beat_bob_phase * PI) * 7.0)
 				_visual_rotation = sin(_beat_bob_phase * TAU) * 0.04
 				needs_redraw = true
+		State.FLYING_CORRECT, State.FLYING_WRONG when _hold_timer > 0.0:
+			_hold_timer = maxf(0.0, _hold_timer - delta)
+			_visual_offset = Vector2(randf_range(-HOLD_SHAKE_PX, HOLD_SHAKE_PX), 0.0) if _hold_timer > 0.0 else Vector2.ZERO
+			needs_redraw = true
 		State.FLYING_CORRECT, State.FLYING_WRONG:
 			_fly_elapsed += delta
 			var t: float = clampf(_fly_elapsed / _fly_duration, 0.0, 1.0)

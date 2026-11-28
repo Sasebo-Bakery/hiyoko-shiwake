@@ -87,7 +87,8 @@ Main (Orchestrator)
    - `*.uid` および `*.import` ファイルは削除・`.gitignore` せず、Git で追跡する。
    - 複雑なアニメーションや動的レイアウトを `.tscn` に手書きせず、コードまたはエディタで安全に構築する。
 8. **ゲーム手触り（桜井流原則）**:
-   - **ヒットストップ中はエフェクトを止めない**: `Main._process` で `_conveyor.set_process(false)` しても `PopEffectLayer` と `Chick` 演出は動き続ける設計を維持する。
+   - **正解時のヒットストップで拍の時計を止めない**: BGM はベルトの拍座標で鳴るため、ベルトを止めると拍がずれてリズム入力が崩れる。正解時は `Chick.hold_pose()` で仕分けたひよこだけを止める。
+   - **ヒットストップ中はエフェクトを止めない**: ミス時に `Main._process` で `_conveyor.set_process(false)` しても `PopEffectLayer` と `Chick` 演出は動き続ける設計を維持する。
    - **ノーリアクション禁止**: 空振り入力やボタン押下にも小さくても必ず音・視覚反応を返す。
    - **判定は見た目よりやや広め**: ストレスを避けるため、判定枠の許容範囲にわずかな余白を持たせている。
 
@@ -108,7 +109,7 @@ Main (Orchestrator)
 
 ### C. プロシージャル音源・ベクター描画を本番アセットへ差し替えたいとき
 - **音声**: `SynthSoundBank` は `AudioStreamWAV` プロパティを提供する構造になっている。本番 `.wav` / `.ogg` へ切り替える際は、`SynthSoundBank`（または `RhythmAudioSystem`）のストリーム参照先を `AudioStream` リソースへ差し替えるだけで他システムを変更せず移行できる。
-- **グラフィック**: `Chick` の `_draw()` を `Sprite2D` / `AnimatedSprite2D` / パーツレイヤー構成に置き換えても、`setup()`, `pulse_beat()`, `launch_sorted()`, `launch_drop_off()` の公開インターフェースを維持すれば `ConveyorSystem` や `Main` の変更は不要。
+- **グラフィック**: `Chick` の `_draw()` を `Sprite2D` / `AnimatedSprite2D` / パーツレイヤー構成に置き換えても、`setup()`, `pulse_beat()`, `launch_sorted()`, `hold_pose()`, `launch_drop_off()` の公開インターフェースを維持すれば `ConveyorSystem` や `Main` の変更は不要。
 
 ### D. 仕様・UI を追加したときのドキュメント更新ルール
 - ルール・操作・パラメータ・ファイル構成を変更したら、必要に応じて `README.md`、`AGENTS.md`、`docs/game_design.md` も同じ PR / コミットで更新すること。
