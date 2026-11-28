@@ -48,7 +48,6 @@ func _ready() -> void:
 		easy_config.max_accessories = 0
 	_active_config = config
 
-	_conveyor.beat_step_reached.connect(_on_beat_step_reached)
 	_conveyor.chick_missed.connect(_on_chick_missed)
 	_conveyor.speed_updated.connect(_on_speed_updated)
 	_hud.mute_toggled.connect(_on_mute_toggled)
@@ -117,6 +116,7 @@ func _process(delta: float) -> void:
 	if _hitstop_timer > 0.0:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		_conveyor.set_process(false)
+		_audio.pause_bgm()
 		return
 	elif not _conveyor.is_processing():
 		_conveyor.set_process(true)
@@ -126,7 +126,6 @@ func _process(delta: float) -> void:
 	_remaining_sec = maxf(0.0, _active_config.game_duration_sec - _elapsed_sec)
 	_conveyor.set_session_elapsed(_elapsed_sec)
 	_hud.update_timer(_remaining_sec, _elapsed_sec, _active_config)
-	_audio.tick_idle(delta, true, _conveyor.is_belt_moving())
 
 	if _remaining_sec <= 0.0:
 		_finish_game()
@@ -145,6 +144,7 @@ func _return_to_title() -> void:
 	_stage_root.position = Vector2.ZERO
 	_conveyor.set_process(true)
 	_conveyor.stop_session()
+	_audio.stop_bgm()
 	_effects.clear_all()
 	_hud.visible = false
 	_overlays.set_easy_selected(_use_easy_mode)
@@ -170,7 +170,7 @@ func _start_game() -> void:
 	_stage_root.position = Vector2.ZERO
 
 	_effects.clear_all()
-	_audio.reset()
+	_audio.stop_bgm()
 	_conveyor.set_process(true)
 	_conveyor.start_session(_active_config)
 	_hud.visible = true
@@ -182,6 +182,7 @@ func _finish_game() -> void:
 	_state = SessionState.RESULT
 	_conveyor.set_process(true)
 	_conveyor.stop_session()
+	_audio.stop_bgm()
 	_hud.visible = false
 	_overlays.show_result(
 		_score,
@@ -200,7 +201,6 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 	var world_pos: Vector2 = result["world_pos"]
 
 	if not bool(result["found"]):
-		_audio.play_empty_tap()
 		return
 
 	if bool(result["correct"]):
@@ -228,7 +228,7 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 			raw_points *= _active_config.fever_score_multiplier
 		_score += int(roundf(raw_points))
 
-		_audio.play_sort_chirp(sex, _combo, is_on_beat)
+		_audio.play_sort_chirp(sex, _combo)
 		_effects.spawn_correct_burst(world_pos, sex == ChickProfile.Sex.MALE, is_on_beat, _is_fever)
 		_hud.update_score_and_combo(_score, _combo, true)
 
@@ -270,11 +270,6 @@ func _update_screen_shake(delta: float) -> void:
 	_shake_strength = maxf(0.0, _shake_strength - delta * 52.0)
 
 
-func _on_beat_step_reached(global_step: int, heat_ratio: float, current_bpm: float) -> void:
-	_max_bpm = maxf(_max_bpm, current_bpm)
-	_audio.trigger_step(global_step, heat_ratio, _is_fever)
-
-
 func _on_chick_missed(_chick: Chick, world_pos: Vector2) -> void:
 	if _state != SessionState.PLAYING:
 		return
@@ -286,7 +281,10 @@ func _on_chick_missed(_chick: Chick, world_pos: Vector2) -> void:
 
 
 func _on_speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool) -> void:
+	_max_bpm = maxf(_max_bpm, current_bpm)
 	_hud.update_speed(current_bpm, heat_ratio, is_advancing)
+	# コンベアー更新直後の拍位置で同期する（Main._process はコンベアーより先に走り1フレーム古いため）
+	_audio.sync_bgm(_conveyor.get_belt_beat_pos(), current_bpm)
 
 
 func _on_mute_toggled() -> void:
