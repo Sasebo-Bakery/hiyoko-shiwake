@@ -20,7 +20,7 @@ jobs:
 
       - name: Check forbidden parent/relative node lookups (AGENTS.md)
         run: |
-          if grep -rnE 'get_parent|\.\./' --include='*.gd' .; then
+          if grep -rnE --exclude-dir=.godot 'get_parent|\.\./' --include='*.gd' .; then
             echo "::error::Forbidden get_parent or relative path ('../') found in GDScript."
             exit 1
           fi
@@ -54,20 +54,40 @@ jobs:
         run: echo "$HOME/.local/godot" >> "$GITHUB_PATH"
 
       - name: Import project resources
-        run: godot --headless --path . --import
+        run: |
+          godot --headless --audio-driver Dummy --path . --import 2>&1 | tee /tmp/godot_import.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|Failed to load' /tmp/godot_import.log; then
+            echo "::error::Godot reported errors during resource import (exit=$status)."
+            exit 1
+          fi
+
+      - name: Static check all GDScript files (--check-only)
+        run: |
+          while IFS= read -r -d '' script; do
+            echo "Checking ${script#./}..."
+            godot --headless --audio-driver Dummy --path . --check-only -s "${script#./}" 2>&1 | tee /tmp/godot_check.log
+            status=${PIPESTATUS[0]}
+            if [ "$status" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|Failed to load' /tmp/godot_check.log; then
+              echo "::error::GDScript check failed for ${script#./} (exit=$status)"
+              exit 1
+            fi
+          done < <(find . -name '*.gd' -not -path './.godot/*' -print0)
 
       - name: Smoke test main scene startup
         run: |
           godot --headless --audio-driver Dummy --path . --quit-after 15 2>&1 | tee /tmp/godot_smoke.log
-          if grep -qE 'SCRIPT ERROR|Parse Error|Failed to load' /tmp/godot_smoke.log; then
-            echo "::error::Godot reported errors during main scene smoke test."
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|Failed to load' /tmp/godot_smoke.log; then
+            echo "::error::Godot reported errors during main scene smoke test (exit=$status)."
             exit 1
           fi
 
       - name: Run unit tests
         run: |
           godot --headless --audio-driver Dummy --path . -s tests/run_tests.gd 2>&1 | tee /tmp/godot_unit.log
-          if grep -qE 'SCRIPT ERROR|Parse Error|\[run_tests\] FAIL' /tmp/godot_unit.log; then
-            echo "::error::Godot reported errors during unit tests."
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|\[run_tests\] FAIL' /tmp/godot_unit.log; then
+            echo "::error::Godot reported errors during unit tests (exit=$status)."
             exit 1
           fi

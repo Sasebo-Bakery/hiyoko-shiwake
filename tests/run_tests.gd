@@ -3,6 +3,7 @@ extends SceneTree
 ## 実行: godot --headless --audio-driver Dummy --path . -s tests/run_tests.gd
 
 const UNIT_DIR := "res://tests/unit"
+const TestCase := preload("res://tests/unit/test_case.gd")
 
 
 func _init() -> void:
@@ -22,13 +23,14 @@ func _init() -> void:
 			total_failures += 1
 			continue
 
-		var instance: Variant = script.new()
-		if not instance.has_method("run"):
-			push_error("[run_tests] FAIL: %s does not define run()" % script_path)
+		var raw_instance: Variant = script.new()
+		if not (raw_instance is TestCase):
+			push_error("[run_tests] FAIL: %s must extend test_case.gd" % script_path)
 			total_failures += 1
 			continue
 
-		var failures: Array[String] = instance.call("run")
+		var test_case: TestCase = raw_instance
+		var failures: Array[String] = test_case.run()
 		if failures.is_empty():
 			print("[run_tests] PASS: %s" % file_name)
 		else:
