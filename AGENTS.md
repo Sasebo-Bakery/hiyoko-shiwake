@@ -1,0 +1,147 @@
+# AGENTS.md — 開発・AIエージェント向けガイドライン
+
+このドキュメントは、`hiyoko-shiwake`（ひよこ仕分け FACTORY ♪）の共同開発者および AI コーディングエージェントが、設計意図とアーキテクチャを壊さずに仕様追加・調整・実装を行うためのルールブックです。
+
+詳細仕様は [`docs/game_design.md`](./docs/game_design.md) を参照してください。
+
+---
+
+## 1. プロジェクト概要と「絶対に守る体験の核」
+
+- **ジャンル**: ベルトコンベアー × リズム同期 × ひよこオスメス鑑別スコアアタック
+- **体験の灯台（コンセプト）**:
+  1. **加速と停止のリスク＆リターン**: `→/D` 長押しでコンベアーと BGM が加速して高得点＆爽快感が増すが判断がシビアになる。離せば安全に吟味できるが加速が落ちる。
+  2. **ビート完全同期とゴキゲンな鳴き声**: コンベアー進行がそのまま音楽の拍を刻み、正確な仕分け鳴き声がコード進行にハモる気持ちよさ。
+  3. **かわいさ × 公平な視覚パズル**: 3 部位の特徴（頭・尻尾・羽）のうち装飾で隠れるのは最大 2 部位までとし、**常に最低 1 部位は視認可能（`ChickProfile.is_fair() == true`）** を厳守する。
+  4. **視認性・手応え・即リトライ**: パステル背景でも埋もれない濃い縁取り（`OUTLINE_COLOR`）、色だけでなくシルエット差による判別性、1 フレーム反応・微ヒットストップ・短いリトライ導線。
+
+---
+
+## 2. 技術スタック・環境情報
+
+- **Godot Version**: `4.7.x`（`GL Compatibility`）
+- **解像度・ストレッチ**: `1280 x 720` / `window/stretch/mode="canvas_items"` / `aspect="keep"`
+- **言語**: GDScript 2.0（厳格な静的型付け必須）
+- **メインシーン**: `res://main/main.tscn`
+- **入力アクション**（`project.godot` 定義済み）:
+  - `belt_advance`: `Right`, `D`
+  - `sort_male`: `Up`, `W`
+  - `sort_female`: `Down`, `S`
+- **日本語フォント**: `res://assets/kawaii_font.tres`（`SystemFont`）および `res://assets/kawaii_theme.tres` をプロジェクト標準テーマに設定済み。
+  - **注意**: `_draw()` で日本語を描画する際、`ThemeDB.fallback_font` を使うと日本語が文字化け（豆腐）するため、必ず `preload("res://assets/kawaii_font.tres")` を使用すること。
+
+---
+
+## 3. アーキテクチャと責務マップ
+
+Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜないでください。
+
+| パス | クラス | 単一責務 |
+| --- | --- | --- |
+| `data/game_config.gd` | `GameConfig` | 速度・BPM・時間・判定幅・スコア・ウェーブ等の調整パラメータ `Resource` |
+| `data/default_game_config.tres` | — | 通常モード（`ふつう`）プリセット |
+| `data/easy_game_config.tres` | — | プロト検証用（`かんたん`）プリセット（装飾なし・加速2倍） |
+| `data/chick_profile.gd` | `ChickProfile` | ひよこ 1 体の性別・装飾・色味と公平性チェック (`is_fair()`) |
+| `entities/chick/chick.gd` | `Chick` | ひよこ 1 体の状態・kawaii ベクター描画・ビート揺れ・飛行演出 |
+| `systems/spawner/chick_spawner.gd` | `ChickSpawner` | 経過時間と `GameConfig` に応じた公平な `ChickProfile` 生成 |
+| `systems/conveyor/conveyor_system.gd` | `ConveyorSystem` | ベルト加減速、ビート座標 (`_belt_beat_pos`)、ひよこ隊列、判定枠・上下シュート描画 |
+| `systems/rhythm_audio/synth_sound_bank.gd` | `SynthSoundBank` | プロシージャル `AudioStreamWAV` 生成（後で実音源へ差し替え前提） |
+| `systems/rhythm_audio/rhythm_audio_system.gd` | `RhythmAudioSystem` | 16 分音符シーケンサー BGM とコード連動の鳴き声再生 |
+| `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪・ポップテキスト描画（ヒットストップ中も動く） |
+| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（特徴メモ・タイマー・スコア・コンボ・BPM ゲージ・検証ボタン） |
+| `ui/overlay_screens.gd` | `OverlayScreens` | タイトル画面（モード選択）とリザルト画面（ランク・査定額・即リトライ） |
+| `main/main.gd` | `Main` | ルート調停（セッション状態、スコア/コンボ/フィーバー計算、ヒットストップ、画面振動） |
+
+### ノード間通信（Call Down, Signal Up）
+
+```text
+Main (Orchestrator)
+ ├── calls down ──▶ ConveyorSystem ──signals──▶ beat_step_reached / chick_missed / speed_updated
+ ├── calls down ──▶ RhythmAudioSystem
+ ├── calls down ──▶ PopEffectLayer
+ ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled / max_speed_test_requested
+ └── calls down ──▶ OverlayScreens ──signals──▶ start_requested / retry_requested / title_requested
+```
+
+---
+
+## 4. コーディング・設計ルール（厳守事項）
+
+1. **Call Down, Signal Up**:
+   - 子ノードから `get_parent()` や `get_node("../../...")` で親・兄弟を参照することを禁止する。
+   - 子から親への通知は必ず `signal`、同一シーン内参照は Scene Unique Name（`%NodeName`）または `@export` を使う。
+2. **厳格な静的型付け**:
+   - すべての変数・引数・戻り値（`-> void` 含む）・配列（`Array[Chick]` 等）に明示的な型を記述する。
+   - 型推論 `:=` は右辺から型が一意に定まる場合のみ使う。
+3. **自己完結シーン（Self-Contained Scenes）**:
+   - すべての `.tscn` は単体実行（`F6`）しても `null` クラッシュしないよう、未注入の `@export` に対するフォールバックまたはガード節を持つ。
+4. **データ駆動設計（マジックナンバー禁止）**:
+   - ゲームバランスに関わる数値はスクリプトへ直書きせず、`GameConfig`（`.tres`）へ `@export` 追加して調整可能にする。
+   - ランタイムで `.tres` のプロパティを書き換えない（必要なら `.duplicate()` か別変数を使う）。
+5. **UI とロジックの分離**:
+   - `GameHud` / `OverlayScreens` にスコア計算や判定ロジックを書かない。`Main` が計算して更新メソッドを呼ぶ。
+6. **Autoload 最小化**:
+   - 現在 Autoload は未使用。ローカルな親子通信で済むものを安易に Autoload / EventBus 化しない。
+7. **`.tscn` / `.tres` と Git の扱い**:
+   - 新規 `.tscn` / `.tres` をテキスト作成する際、`uid://` を捏造しない（省略すれば Godot インポート時に自動採番される）。
+   - `*.uid` および `*.import` ファイルは削除・`.gitignore` せず、Git で追跡する。
+   - 複雑なアニメーションや動的レイアウトを `.tscn` に手書きせず、コードまたはエディタで安全に構築する。
+8. **ゲーム手触り（桜井流原則）**:
+   - **ヒットストップ中はエフェクトを止めない**: `Main._process` で `_conveyor.set_process(false)` しても `PopEffectLayer` と `Chick` 演出は動き続ける設計を維持する。
+   - **ノーリアクション禁止**: 空振り入力やボタン押下にも小さくても必ず音・視覚反応を返す。
+   - **判定は見た目よりやや広め**: ストレスを避けるため、判定枠の許容範囲にわずかな余白を持たせている。
+
+---
+
+## 5. 機能追加・変更のレシピ
+
+### A. 難易度プリセット・パラメータを調整／追加したいとき
+1. 新パラメータが必要なら `data/game_config.gd` に `@export` を追加する。
+2. `data/default_game_config.tres` と `data/easy_game_config.tres` に値を反映する（新プリセットを作る場合は `.tres` を追加し、`main/main.tscn` から注入）。
+3. `docs/game_design.md` のパラメータ表も同期更新する。
+
+### B. ひよこの新しい装飾・特徴を追加したいとき
+1. `data/chick_profile.gd` の該当 `enum`（`HeadAccessory` / `TailAccessory` / `WingAccessory`）に値を追加する。
+2. `entities/chick/chick.gd` の `_draw_*_accessory()` に描画を追加する（必ず対象の特徴部位を視覚的に覆い隠し、`OUTLINE_COLOR` の縁取りを付ける）。
+3. `systems/spawner/chick_spawner.gd` の抽選リストに追加する。
+4. `ChickProfile.is_fair()` が常に `true`（隠れる部位は最大 2 箇所）であることを維持する。
+
+### C. プロシージャル音源・ベクター描画を本番アセットへ差し替えたいとき
+- **音声**: `SynthSoundBank` は `AudioStreamWAV` プロパティを提供する構造になっている。本番 `.wav` / `.ogg` へ切り替える際は、`SynthSoundBank`（または `RhythmAudioSystem`）のストリーム参照先を `AudioStream` リソースへ差し替えるだけで他システムを変更せず移行できる。
+- **グラフィック**: `Chick` の `_draw()` を `Sprite2D` / `AnimatedSprite2D` / パーツレイヤー構成に置き換えても、`setup()`, `pulse_beat()`, `launch_sorted()`, `launch_drop_off()` の公開インターフェースを維持すれば `ConveyorSystem` や `Main` の変更は不要。
+
+### D. 仕様・UI を追加したときのドキュメント更新ルール
+- ルール・操作・パラメータ・ファイル構成を変更したら、必要に応じて `README.md`、`AGENTS.md`、`docs/game_design.md` も同じ PR / コミットで更新すること。
+
+---
+
+## 6. 変更後の検証チェックリスト（必須）
+
+実装・修正後は、以下を確認してから完了とすること。
+
+1. **クラス登録 & ヘッドレス起動チェック（Godot CLI が利用可能な場合）**:
+   ```powershell
+   # 1) 新規 class_name / リソースをスキャン（新規クラス追加時は必須）
+   godot --headless --path . --import
+
+   # 2) メインシーンの読み込み・型エラーがないか確認
+   godot --headless --path . --quit-after 15
+   ```
+   ※ Windows 環境で PATH が通っていない場合、`Godot_v4.7.2-stable_win64_console.exe` 等の実行ファイルパスを指定する。
+2. **禁止依存（アンチパターン）チェック**:
+   ```powershell
+   Select-String -Path ".\**\*.gd" -Pattern "get_parent|\.\./"
+   ```
+   ヒット 0 件であること。
+3. **単体シーン整合性チェック**:
+   - 変更・追加した `.tscn` / `.tres` の `ext_resource` ID・`load_steps`・プロパティ名に矛盾がないか確認する。
+4. **プロトタイプ境界の明示**:
+   - 仮実装や暫定パラメータを残した場合はコード内に `# TODO:` を明記し、PR / 報告で共有する。
+
+---
+
+## 7. 現在のプロトタイプ境界（未実装・今後の拡張領域）
+
+- ビジュアルはすべてコード描画（`_draw()`）、音声はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
+- ハイスコア永続保存（`SaveManager`）、キーコンフィグ UI、ゲームパッド対応、タイトル／リザルト専用 BGM は未実装。
+- プレイ中の `T` キー / `最高速(T)` ボタンおよび `かんたん` モードはプロト検証用機能（製品版での扱いは今後の仕様判断による）。
