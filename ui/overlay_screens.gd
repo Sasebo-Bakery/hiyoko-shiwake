@@ -10,8 +10,8 @@ signal title_requested
 const CHICK_SCENE: PackedScene = preload("res://entities/chick/chick.tscn")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
 
-var _title_root: Control
-var _result_root: Control
+var _title_root: ColorRect
+var _result_root: ColorRect
 
 var _normal_mode_btn: Button
 var _easy_mode_btn: Button
