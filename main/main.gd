@@ -33,7 +33,7 @@ var _drop_count: int = 0
 var _max_bpm: float = 0.0
 var _is_fever: bool = false
 
-# ヒットストップ＆画面振動（エフェクトは止めずにコンベアーだけ一瞬止める）
+# ミス時ヒットストップ＆画面振動（エフェクトは止めずにコンベアーだけ一瞬止める）
 var _hitstop_timer: float = 0.0
 var _shake_strength: float = 0.0
 var _shake_vertical_only: bool = false
@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 	var advancing: bool = Input.is_action_pressed(&"belt_advance")
 	_conveyor.set_advancing(advancing)
 
-	# ヒットストップ中はコンベアーのみ一瞬止めて手応えを強調（エフェクトは動かし続ける）
+	# ミス時のヒットストップ中はコンベアーのみ一瞬止めて手応えを強調（エフェクトは動かし続ける）
 	if _hitstop_timer > 0.0:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		_conveyor.set_process(false)
@@ -205,7 +205,8 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 
 	if bool(result["correct"]):
 		var is_on_beat: bool = bool(result["on_beat"])
-		var sex: ChickProfile.Sex = result["sex"] as ChickProfile.Sex
+		var sorted_chick: Chick = result["chick"] as Chick
+		var sex: ChickProfile.Sex = sorted_chick.profile.sex
 		_correct_count += 1
 		_combo += 1
 		_max_combo = maxi(_max_combo, _combo)
@@ -232,7 +233,8 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 		_hud.update_score_and_combo(_score, _combo, true)
 
 		# 正解時の気持ちよい小ヒットストップ＋縦微振動（桜井 #047 / #103）
-		_hitstop_timer = _active_config.correct_hitstop_sec * (1.3 if (is_on_beat or entered_fever) else 1.0)
+		# 拍の時計（ベルト・BGM）は止めず、仕分けたひよこだけを止めてリズム同期を保つ
+		sorted_chick.hold_pose(_active_config.correct_hitstop_sec * (1.3 if (is_on_beat or entered_fever) else 1.0))
 		_trigger_shake(_active_config.correct_shake_strength * (1.5 if is_on_beat else 1.0), true)
 	else:
 		_wrong_count += 1
