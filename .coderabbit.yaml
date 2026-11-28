@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "ja-JP"
+
+reviews:
+  # 2人開発の規模感に合わせ、細かいスタイル指摘は抑えつつバグや設計違反を拾う設定
+  profile: "chill"
+  # 指摘がない場合や、指摘スレッドをすべて解決したときに自動でApproveする
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+
+  auto_review:
+    enabled: true
+    # 節約設定: PR作成時のみ自動レビューし、追加pushごとの自動再レビューをオフにする
+    # （修正後に再レビューしたい時は PR で `@coderabbitai review` とコメント）
+    auto_incremental_review: false
+    drafts: false
+
+  # Godotの自動生成ファイルやバイナリアセットをレビュー対象外にする
+  path_filters:
+    - "!**/.godot/**"
+    - "!**/*.uid"
+    - "!**/*.import"
+    - "!**/*.png"
+    - "!**/*.svg"
+    - "!**/*.wav"
+    - "!**/*.ogg"
+    - "!**/*.ttf"
+    - "!**/*.otf"
+
+  path_instructions:
+    - path: "**/*.gd"
+      instructions: |
+        `AGENTS.md` のルールに従ってレビューしてください:
+        - **Call Down, Signal Up**: 子ノードから `get_parent()` や `../` を使った親・兄弟参照は禁止。`signal`、`%NodeName`、`@export` を使うこと。
+        - **厳格な静的型付け**: すべての変数・引数・戻り値（`-> void` 含む）・配列（`Array[Chick]` 等）に明示的な型があるか確認する。
+        - **自己完結シーン**: 単体実行（F6）時に未注入の `@export` で `null` クラッシュしないガードがあるか確認する。
+        - **データ駆動設計**: ゲームバランスに関するマジックナンバーを直書きせず `GameConfig`（`.tres`）で管理しているか、ランタイムで `.tres` を直接書き換えていないか確認する。
+        - **日本語描画**: `_draw()` で日本語を描画する際、`ThemeDB.fallback_font` ではなく `preload("res://assets/kawaii_font.tres")` を使っているか確認する。
+
+    - path: "**/*.tscn"
+      instructions: |
+        - `ext_resource` の ID、`load_steps`、プロパティ名に不整合がないか確認する。
+        - テキスト編集時に `uid://` を捏造・手書きしていないか確認する。
+
+    - path: "**/*.tres"
+      instructions: |
+        - `ext_resource` の ID、`load_steps`、スクリプトのプロパティ名と型が一致しているか確認する。
+        - テキスト編集時に `uid://` を捏造・手書きしていないか確認する。
+
+    - path: "ui/**/*.gd"
+      instructions: |
+        - UIとロジックの分離: `GameHud` や `OverlayScreens` にスコア計算や判定ロジックが混入していないか確認する（計算は `Main` が行い、更新メソッドを呼ぶ構成）。
+
+    - path: "data/chick_profile.gd"
+      instructions: |
+        - 公平性ルール: 3部位（頭・尻尾・羽）のうち装飾で隠れるのは最大2部位までとし、常に最低1部位は視認可能（`is_fair() == true`）であることが保たれているか確認する。
+
+    - path: "systems/spawner/**/*.gd"
+      instructions: |
+        - 生成される `ChickProfile` が常に `is_fair() == true` を満たすロジックになっているか確認する。
+
+    - path: "effects/**/*.gd"
+      instructions: |
+        - ヒットストップ中（`_conveyor.set_process(false)` 時）でもエフェクト演出が停止しない設計が維持されているか確認する。
+
+chat:
+  # 節約設定: `@coderabbitai` で明示的にメンションした時だけ返信する
+  auto_reply: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/game_design.md"
