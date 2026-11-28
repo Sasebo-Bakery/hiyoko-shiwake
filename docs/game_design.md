@@ -115,8 +115,8 @@ $$\text{score\_add} = \text{round}\Big(\big(\text{base\_sort\_score} + \min(\tex
 | `idle_heat_decay_per_sec` | 【停止中の加速低下レート】 | `0.35` | `0.10` |
 | `miss_heat_penalty` | 【ミス時の加速低下量】 | `0.55` | `0.10` |
 | `max_accessories` | 【同時装飾の最大数】 | `2` | `0` |
-| `correct_hitstop_sec` | 【正解ヒットストップ (秒)】 | `0.028` | `0.025` |
-| `miss_hitstop_sec` | 【ミスヒットストップ (秒)】 | `0.065` | `0.055` |
+| `correct_hitstop_sec` | 【正解ヒットストップ (秒)】仕分けたひよこだけを止める（ベルト・BGMの拍は止めない） | `0.028` | `0.025` |
+| `miss_hitstop_sec` | 【ミスヒットストップ (秒)】ベルト（とBGMの拍）を止める | `0.065` | `0.055` |
 
 ---
 

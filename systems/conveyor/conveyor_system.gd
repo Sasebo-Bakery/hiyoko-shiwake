@@ -153,7 +153,6 @@ func attempt_sort(chosen_sex: ChickProfile.Sex) -> Dictionary:
 			"correct": false,
 			"on_beat": false,
 			"world_pos": Vector2(config.judge_zone_x, config.conveyor_y - 40.0),
-			"sex": chosen_sex,
 		}
 
 	var dist_from_center: float = absf(target_chick.position.x - config.judge_zone_x)
@@ -183,7 +182,7 @@ func attempt_sort(chosen_sex: ChickProfile.Sex) -> Dictionary:
 		"correct": is_correct,
 		"on_beat": is_on_beat,
 		"world_pos": chick_world_pos,
-		"sex": target_chick.profile.sex,
+		"chick": target_chick,
 	}
 
 
