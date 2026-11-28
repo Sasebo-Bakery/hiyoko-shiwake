@@ -45,8 +45,10 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `entities/chick/chick.gd` | `Chick` | ひよこ 1 体の状態・kawaii ベクター描画・ビート揺れ・飛行演出 |
 | `systems/spawner/chick_spawner.gd` | `ChickSpawner` | 経過時間と `GameConfig` に応じた公平な `ChickProfile` 生成 |
 | `systems/conveyor/conveyor_system.gd` | `ConveyorSystem` | ベルト加減速、ビート座標 (`_belt_beat_pos`)、ひよこ隊列、判定枠・上下シュート描画 |
-| `systems/rhythm_audio/synth_sound_bank.gd` | `SynthSoundBank` | プロシージャル `AudioStreamWAV` 生成（後で実音源へ差し替え前提） |
-| `systems/rhythm_audio/rhythm_audio_system.gd` | `RhythmAudioSystem` | 16 分音符シーケンサー BGM とコード連動の鳴き声再生 |
+| `systems/rhythm_audio/synth_sound_bank.gd` | `SynthSoundBank` | 効果音・鳴き声のプロシージャル `AudioStreamWAV` 生成（後で実音源へ差し替え前提） |
+| `systems/rhythm_audio/rhythm_audio_system.gd` | `RhythmAudioSystem` | ベルト拍に同期した BGM ループ再生（タイムストレッチ）とコード連動の鳴き声再生 |
+| `assets/audio/hiyoko_shiwake_bgm.ogg` | — | BGM 音源（Ogg Vorbis、98 BPM・カノン進行 8 小節ちょうどに切り詰め、インポート設定 `loop=true`） |
+| `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪・ポップテキスト描画（ヒットストップ中も動く） |
 | `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（特徴メモ・タイマー・スコア・コンボ・BPM ゲージ・検証ボタン） |
 | `ui/overlay_screens.gd` | `OverlayScreens` | タイトル画面（モード選択）とリザルト画面（ランク・査定額・即リトライ） |
@@ -56,7 +58,7 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 
 ```text
 Main (Orchestrator)
- ├── calls down ──▶ ConveyorSystem ──signals──▶ beat_step_reached / chick_missed / speed_updated
+ ├── calls down ──▶ ConveyorSystem ──signals──▶ chick_missed / speed_updated
  ├── calls down ──▶ RhythmAudioSystem
  ├── calls down ──▶ PopEffectLayer
  ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled / max_speed_test_requested
@@ -108,7 +110,8 @@ Main (Orchestrator)
 4. `ChickProfile.is_fair()` が常に `true`（隠れる部位は最大 2 箇所）であることを維持する。
 
 ### C. プロシージャル音源・ベクター描画を本番アセットへ差し替えたいとき
-- **音声**: `SynthSoundBank` は `AudioStreamWAV` プロパティを提供する構造になっている。本番 `.wav` / `.ogg` へ切り替える際は、`SynthSoundBank`（または `RhythmAudioSystem`）のストリーム参照先を `AudioStream` リソースへ差し替えるだけで他システムを変更せず移行できる。
+- **BGM**: `RhythmAudioSystem.bgm_stream` / `bgm_source_bpm` を差し替える。音源は「先頭＝1 小節目の頭」「長さ＝`CHORD_PROGRESSION` 1 周ぶんちょうど（末尾の残響はカット）」の Ogg Vorbis にし、インポート設定で `loop=true` にする。コード進行が変わる場合は `CHORD_PROGRESSION` と各音階テーブルも合わせて更新する。
+- **効果音・鳴き声**: `SynthSoundBank` は `AudioStreamWAV` プロパティを提供する構造になっている。本番 `.wav` / `.ogg` へ切り替える際は、`SynthSoundBank`（または `RhythmAudioSystem`）のストリーム参照先を `AudioStream` リソースへ差し替えるだけで他システムを変更せず移行できる。
 - **グラフィック**: `Chick` の `_draw()` を `Sprite2D` / `AnimatedSprite2D` / パーツレイヤー構成に置き換えても、`setup()`, `pulse_beat()`, `launch_sorted()`, `hold_pose()`, `launch_drop_off()` の公開インターフェースを維持すれば `ConveyorSystem` や `Main` の変更は不要。
 
 ### D. 仕様・UI を追加したときのドキュメント更新ルール
@@ -143,6 +146,7 @@ Main (Orchestrator)
 
 ## 7. 現在のプロトタイプ境界（未実装・今後の拡張領域）
 
-- ビジュアルはすべてコード描画（`_draw()`）、音声はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
+- ビジュアルはすべてコード描画（`_draw()`）、効果音・鳴き声はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
+- BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
 - ハイスコア永続保存（`SaveManager`）、キーコンフィグ UI、ゲームパッド対応、タイトル／リザルト専用 BGM は未実装。
 - プレイ中の `T` キー / `最高速(T)` ボタンおよび `かんたん` モードはプロト検証用機能（製品版での扱いは今後の仕様判断による）。

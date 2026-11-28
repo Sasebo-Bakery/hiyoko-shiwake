@@ -1,10 +1,8 @@
 class_name ConveyorSystem
 extends Node2D
 ## ベルトコンベアー・判定枠・上下シュート・ひよこ隊列を一元管理するシステム
-## ビート座標系（belt_beat_pos）でひよこ配置とBGMシーケンサーを完全同期させる。
+## ビート座標系（belt_beat_pos）でひよこ配置を管理し、BGM 同期の基準となる拍位置を提供する。
 
-signal beat_step_reached(global_step: int, heat_ratio: float, current_bpm: float)
-signal downbeat_reached(beat_index: int)
 signal chick_missed(chick: Chick, world_pos: Vector2)
 signal speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool)
 
@@ -13,6 +11,8 @@ const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
 const VIEW_WIDTH: float = 1280.0
 const VIEW_HEIGHT: float = 720.0
 const LOOKAHEAD_BEATS: int = 6
+## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
+const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
 
 @export var config: GameConfig
 
@@ -28,7 +28,7 @@ var _belt_beat_pos: float = 0.0
 var _heat_ratio: float = 0.0
 var _drive_factor: float = 0.0
 var _current_bpm: float = 0.0
-var _last_step_index: int = -1
+var _last_beat_index: int = -1
 var _next_spawn_beat: int = 1
 
 # ビジュアル演出用アニメーション値
@@ -66,7 +66,7 @@ func start_session(p_config: GameConfig) -> void:
 	_heat_ratio = 0.0
 	_drive_factor = 0.0
 	_current_bpm = 0.0
-	_last_step_index = -1
+	_last_beat_index = -1
 	_next_spawn_beat = 1
 	_gate_pulse = 0.0
 	_gate_flash_alpha = 0.0
@@ -124,12 +124,12 @@ func get_current_bpm() -> float:
 	return _current_bpm
 
 
+func get_belt_beat_pos() -> float:
+	return _belt_beat_pos
+
+
 func get_heat_ratio() -> float:
 	return _heat_ratio
-
-
-func is_belt_moving() -> bool:
-	return _current_bpm > 8.0
 
 
 func get_male_chute_target() -> Vector2:
@@ -144,9 +144,13 @@ func attempt_sort(chosen_sex: ChickProfile.Sex) -> Dictionary:
 	## 判定枠内にいる最も右（判定中心に近い）未仕分けひよこを仕分ける
 	var target_chick: Chick = _find_sortable_chick()
 	if target_chick == null:
-		# 空振りフィードバック（コンボは切らずにゲートだけぷるっと反応）
+		# 空振りフィードバック（コンボは切らずに、ゲートの淡い発光＋押した方向のシュートを軽く跳ねさせる）
 		_gate_flash_color = Color(0.85, 0.88, 1.0)
 		_gate_flash_alpha = 0.35
+		if chosen_sex == ChickProfile.Sex.MALE:
+			_top_chute_bounce = EMPTY_TAP_CHUTE_BOUNCE
+		else:
+			_bottom_chute_bounce = EMPTY_TAP_CHUTE_BOUNCE
 		queue_redraw()
 		return {
 			"found": false,
@@ -216,14 +220,11 @@ func _process(delta: float) -> void:
 		_belt_scroll_px = fposmod(_belt_scroll_px + delta_px, 64.0)
 		_gear_angle += delta_px * 0.028
 
-		# 16分音符（0.25拍）ごとのステップ発火
-		var new_step: int = int(floor(_belt_beat_pos * 4.0))
-		if new_step > _last_step_index:
-			for step: int in range(_last_step_index + 1, new_step + 1):
-				beat_step_reached.emit(step, _heat_ratio, _current_bpm)
-				if step % 4 == 0:
-					_on_downbeat(step / 4)
-			_last_step_index = new_step
+		# 拍の頭を越えたらビート演出
+		var new_beat: int = int(floor(_belt_beat_pos))
+		if new_beat > _last_beat_index:
+			_last_beat_index = new_beat
+			_on_beat()
 
 	_ensure_upcoming_chicks()
 	_update_chick_positions()
@@ -233,12 +234,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func _on_downbeat(beat_index: int) -> void:
+func _on_beat() -> void:
 	_gate_pulse = 1.0
 	_bg_beat_pulse = 1.0
 	for chick: Chick in _active_chicks:
 		chick.pulse_beat(lerpf(0.75, 1.25, _heat_ratio))
-	downbeat_reached.emit(beat_index)
 
 
 func _ensure_upcoming_chicks() -> void:

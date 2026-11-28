@@ -1,43 +1,61 @@
 class_name RhythmAudioSystem
 extends Node
-## コンベアーの拍進行に完全同期するシーケンサーBGM & 音階鳴き声プレイヤー
-## 右長押しでコンベアーが加速すると、音程を保ったままBGMが自然に加速し、
-## オス／メスの仕分け鳴き声がコード進行にハモるゴキゲンな演出を実現する。
+## コンベアーの拍進行に同期する BGM ＆ 音階鳴き声プレイヤー
+## BGM は録音済みループを「ベルトBPM ÷ 原曲BPM」の速度で再生し、BGM バスのピッチシフトで音程を元に戻す
+## （タイムストレッチ）。オス／メスの仕分け鳴き声は BGM と同じコード進行にハモる。
 
 const POOL_SIZE: int = 16
-const STEPS_PER_BEAT: int = 4
-const BAR_COUNT: int = 4
-const TOTAL_STEPS: int = STEPS_PER_BEAT * 4 * BAR_COUNT # 64ステップ（4小節ループ）
+const BEATS_PER_BAR: int = 4
+const BGM_BUS: StringName = &"BGM"
+const CHIRP_VOLUME_DB: float = -1.5
+const WRONG_SORT_VOLUME_DB: float = -2.5
+const DROP_MISS_VOLUME_DB: float = -3.5
+const FEVER_START_VOLUME_DB: float = -2.0
 
-# カワイイ王道ポップ進行: C -> G -> Am -> F (各1小節=16ステップ、半音オフセット)
-const CHORD_ROOT_SEMITONES: Array[int] = [0, -5, -3, -7]
-# コードごとのメロディ／アルペジオ音階（C5からの半音オフセット）
-const CHORD_ARPEGGIO: Array[Array] = [
-	[0, 4, 7, 12],  # C: C E G C6
-	[-5, -1, 2, 7], # G: G B D G
-	[-3, 0, 4, 9],  # Am: A C E A
-	[-7, -3, 0, 5], # F: F A C F
-]
-# 鳴き声用の明るいペンタトニック音階（コードごとの半音オフセット）
+# BGM（カノン進行）のコード。1 小節 1 コードで CHORD_PROGRESSION を 1 周すると BGM も 1 ループする
+enum Chord { C, G, AM, EM, F }
+const CHORD_PROGRESSION: Array[int] = [Chord.C, Chord.G, Chord.AM, Chord.EM, Chord.F, Chord.C, Chord.F, Chord.G]
+# 以下のテーブルは Chord の並び順で 1 行ずつ
+# オス鳴き声の音階（C5基準の半音オフセット）
 const MALE_CHIRP_SCALE: Array[Array] = [
 	[0, 2, 4, 7],   # C
 	[-5, -1, 2, 4], # G
 	[-3, 0, 4, 7],  # Am
+	[-1, 2, 4, 7],  # Em: B D E G
 	[-7, -3, 0, 2], # F
 ]
+# メス鳴き声の音階（E5基準の半音オフセット）
 const FEMALE_CHIRP_SCALE: Array[Array] = [
-	[0, 3, 5, 8],   # E5基準 -> E G A C
-	[-2, 2, 3, 7],  # D F# G B
-	[0, 3, 5, 8],   # E G A C
-	[1, 5, 8, 10],  # F A C D
+	[0, 3, 5, 8],   # C: E G A C
+	[-2, 2, 3, 7],  # G: D F# G B
+	[0, 3, 5, 8],   # Am: E G A C
+	[0, 3, 7, 10],  # Em: E G B D
+	[1, 5, 8, 10],  # F: F A C D
 ]
+
+## BGM ループ音源（先頭が 1 小節目の頭、長さは CHORD_PROGRESSION 1 周ぶん。インポート設定で loop=true）
+@export var bgm_stream: AudioStream = preload("res://assets/audio/hiyoko_shiwake_bgm.ogg")
+## BGM 音源の原曲テンポ
+@export var bgm_source_bpm: float = 98.0
+## BGM の音量
+@export_range(-30.0, 6.0, 0.5) var bgm_volume_db: float = -8.0
+## この再生速度（原曲比）を下回ったら BGM を一時停止する（極端な引き伸ばしノイズ防止）
+@export_range(0.1, 1.0, 0.05) var bgm_min_playback_rate: float = 0.5
+## ベルトの拍と BGM 再生位置のズレがこれを超えたらシークして合わせ直す（秒）
+@export_range(0.02, 0.3, 0.01) var bgm_resync_tolerance_sec: float = 0.08
+## 自動の遅延補正（出力遅延＋ピッチシフト遅延）に足す手動補正（秒）。プラスで BGM が早く鳴る
+@export_range(-0.15, 0.15, 0.005) var bgm_timing_offset_sec: float = 0.0
 
 var _bank: SynthSoundBank
 var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
-var _current_bar: int = 0
+var _bgm_player: AudioStreamPlayer
+var _bgm_pitch_shift: AudioEffectPitchShift
+var _bgm_output_latency_sec: float = 0.0
+var _bgm_pitch_shift_latency_sec: float = 0.0
+var _was_pitch_shift_bypassed: bool = true
+var _current_chord: int = Chord.C
 var _is_muted: bool = false
-var _idle_tick_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -47,135 +65,125 @@ func _ready() -> void:
 		p.name = "Voice_%d" % i
 		add_child(p)
 		_players.append(p)
-
-
-func reset() -> void:
-	_current_bar = 0
-	_idle_tick_timer = 0.0
+	_setup_bgm()
 
 
 func set_muted(muted: bool) -> void:
 	_is_muted = muted
+	if muted:
+		pause_bgm()
 
 
 func is_muted() -> bool:
 	return _is_muted
 
 
-func tick_idle(delta: float, is_playing_session: bool, belt_running: bool) -> void:
-	## コンベアー停止中の無音を防ぎ、控えめなリズムガイド（環境音的カチッ）を鳴らす
-	if not is_playing_session or belt_running or _is_muted:
-		_idle_tick_timer = 0.0
+func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
+	## ベルトの拍位置と BPM に BGM の再生位置・速度と鳴き声用のコードを合わせる（毎フレーム呼ぶ）
+	var bar: int = int(floor(belt_beat_pos / float(BEATS_PER_BAR)))
+	_current_chord = CHORD_PROGRESSION[posmod(bar, CHORD_PROGRESSION.size())]
+	if _bgm_player.stream == null:
 		return
-	_idle_tick_timer += delta
-	if _idle_tick_timer >= 0.62:
-		_idle_tick_timer -= 0.62
-		_play_stream(_bank.idle_tick, -12.0, 1.0)
-
-
-func trigger_step(global_step: int, heat_ratio: float, is_fever: bool) -> void:
-	## コンベアーが1/4拍（16分音符）進むごとに呼ばれるシーケンサー
-	if _is_muted or _bank == null:
+	var rate: float = current_bpm / bgm_source_bpm
+	if _is_muted or rate < bgm_min_playback_rate:
+		pause_bgm()
 		return
 
-	var step: int = posmod(global_step, TOTAL_STEPS)
-	var bar: int = step / 16
-	var step_in_bar: int = step % 16
-	var beat_in_bar: int = step_in_bar / 4
-	var sub: int = step_in_bar % 4
-	_current_bar = bar
+	_bgm_player.pitch_scale = rate
+	if _bgm_pitch_shift != null:
+		_bgm_pitch_shift.pitch_scale = 1.0 / rate
+	# Godot のピッチシフトは pitch_scale ≒ 1.0 で処理をバイパスし、その間は遅延も生じない
+	var is_bypassed: bool = _bgm_pitch_shift == null or is_equal_approx(_bgm_pitch_shift.pitch_scale, 1.0)
+	var latency_sec: float = _bgm_output_latency_sec + (0.0 if is_bypassed else _bgm_pitch_shift_latency_sec)
+	var bypass_changed: bool = is_bypassed != _was_pitch_shift_bypassed
+	_was_pitch_shift_bypassed = is_bypassed
 
-	# 1. キック（4つ打ちベース、加速するほど少し元気よく）
-	if sub == 0:
-		var kick_db: float = lerpf(-5.5, -2.5, heat_ratio)
-		_play_stream(_bank.kick, kick_db, 1.0)
-
-	# 2. スネア（2拍目・4拍目）
-	if sub == 0 and (beat_in_bar == 1 or beat_in_bar == 3):
-		_play_stream(_bank.snare, lerpf(-6.5, -3.5, heat_ratio), 1.0)
-
-	# 3. ハイハット（裏拍＋加速・フィーバー時は16分刻みでゴキゲンに）
-	if sub == 2:
-		_play_stream(_bank.hihat, lerpf(-9.0, -5.0, heat_ratio), 1.05)
-	elif (heat_ratio > 0.45 or is_fever) and (sub == 1 or sub == 3):
-		_play_stream(_bank.hihat, -11.5, 1.18)
-
-	# 4. バウンシーベース（オクターブ跳ね）
-	var root_semi: int = CHORD_ROOT_SEMITONES[bar]
-	if sub == 0:
-		_play_stream(_bank.bass_c2, -6.5, _semitone_to_pitch(root_semi))
-	elif sub == 2:
-		_play_stream(_bank.bass_c2, -8.5, _semitone_to_pitch(root_semi + 12))
-
-	# 5. かわいいベルアルペジオ（コンベアー加速に伴い音数が増えて盛り上がる）
-	var arp_notes: Array = CHORD_ARPEGGIO[bar]
-	if sub == 0:
-		var semi: int = int(arp_notes[beat_in_bar % arp_notes.size()])
-		_play_stream(_bank.bell_c5, -9.5, _semitone_to_pitch(semi))
-	elif (heat_ratio > 0.25 or is_fever) and sub == 2:
-		var semi: int = int(arp_notes[(beat_in_bar + 2) % arp_notes.size()])
-		_play_stream(_bank.bell_c5, -11.0, _semitone_to_pitch(semi))
-
-	# 6. フィーバー専用キラキラトップシンセ
-	if is_fever and (sub == 1 or sub == 3):
-		var sparkle_semi: int = int(arp_notes[(step_in_bar / 2) % arp_notes.size()])
-		_play_stream(_bank.sparkle_c6, -11.5, _semitone_to_pitch(sparkle_semi))
-
-
-func play_sort_chirp(sex: ChickProfile.Sex, combo: int, is_on_beat: bool) -> void:
-	## 正解時のひよこ鳴き声：現在のコード進行に合う音階で鳴り、連続コンボでゴキゲンに跳ねる
-	if _is_muted or _bank == null:
+	# 耳に届くまでの遅延ぶん先の位置を鳴らし、拍とひよこの到着を揃える
+	var loop_sec: float = _bgm_loop_sec()
+	var target_sec: float = fposmod(_beats_to_sec(belt_beat_pos) + latency_sec * rate, loop_sec)
+	# 一時停止中もベルトは進むため再開時は必ず、遅延量が切り替わったときも位置を合わせ直す
+	if not _bgm_player.playing or _bgm_player.stream_paused or bypass_changed:
+		_bgm_player.stream_paused = false
+		_bgm_player.play(target_sec)
 		return
+	var played_sec: float = _bgm_player.get_playback_position() + AudioServer.get_time_since_last_mix() * rate
+	var drift: float = wrapf(target_sec - played_sec, -loop_sec * 0.5, loop_sec * 0.5)
+	if absf(drift) > bgm_resync_tolerance_sec:
+		_bgm_player.seek(target_sec)
 
-	var scale_idx: int = (maxi(combo, 1) - 1) % 4
-	if sex == ChickProfile.Sex.MALE:
-		var scale_notes: Array = MALE_CHIRP_SCALE[_current_bar]
-		var semi: int = int(scale_notes[scale_idx])
-		_play_stream(_bank.male_chirp_c5, -1.5, _semitone_to_pitch(semi))
-	else:
-		var scale_notes: Array = FEMALE_CHIRP_SCALE[_current_bar]
-		var semi: int = int(scale_notes[scale_idx])
-		_play_stream(_bank.female_chirp_e5, -1.5, _semitone_to_pitch(semi))
 
-	if is_on_beat:
-		# ジャスト拍成功時はキラキラベルを薄く重ねて気持ちよさを強調
-		var arp_notes: Array = CHORD_ARPEGGIO[_current_bar]
-		var sparkle_semi: int = int(arp_notes[scale_idx % arp_notes.size()])
-		_play_stream(_bank.sparkle_c6, -7.5, _semitone_to_pitch(sparkle_semi))
+func pause_bgm() -> void:
+	_bgm_player.stream_paused = true
+
+
+func stop_bgm() -> void:
+	_bgm_player.stop()
+	_bgm_player.stream_paused = false
+
+
+func play_sort_chirp(sex: ChickProfile.Sex, combo: int) -> void:
+	## 正解時のひよこ鳴き声：現在のコード進行に合う音階で鳴り、連続コンボで音階を駆け上がる
+	var is_male: bool = sex == ChickProfile.Sex.MALE
+	var scale_notes: Array = (MALE_CHIRP_SCALE if is_male else FEMALE_CHIRP_SCALE)[_current_chord]
+	var semi: int = int(scale_notes[(maxi(combo, 1) - 1) % scale_notes.size()])
+	var chirp: AudioStreamWAV = _bank.male_chirp_c5 if is_male else _bank.female_chirp_e5
+	_play_stream(chirp, CHIRP_VOLUME_DB, _semitone_to_pitch(semi))
 
 
 func play_wrong_sort() -> void:
-	if _is_muted or _bank == null:
-		return
-	_play_stream(_bank.miss_wrong, -2.5, 1.0)
+	_play_stream(_bank.miss_wrong, WRONG_SORT_VOLUME_DB)
 
 
 func play_drop_miss() -> void:
-	if _is_muted or _bank == null:
-		return
-	_play_stream(_bank.miss_drop, -3.5, 1.0)
-
-
-func play_empty_tap() -> void:
-	if _is_muted or _bank == null:
-		return
-	_play_stream(_bank.empty_tap, -6.0, 1.0)
+	_play_stream(_bank.miss_drop, DROP_MISS_VOLUME_DB)
 
 
 func play_fever_start() -> void:
-	if _is_muted or _bank == null:
+	_play_stream(_bank.fever_fanfare, FEVER_START_VOLUME_DB)
+
+
+func _setup_bgm() -> void:
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.name = "BgmPlayer"
+	_bgm_player.volume_db = bgm_volume_db
+	_bgm_player.stream = bgm_stream
+	add_child(_bgm_player)
+	_bgm_output_latency_sec = AudioServer.get_output_latency() + bgm_timing_offset_sec
+
+	# BGM バスのピッチシフトで、再生速度変更による音程変化を打ち消す（バスが無い単体実行時は補正なし）
+	var bus_idx: int = AudioServer.get_bus_index(BGM_BUS)
+	if bus_idx < 0:
 		return
-	_play_stream(_bank.fever_fanfare, -2.0, 1.0)
+	_bgm_player.bus = BGM_BUS
+	for i: int in range(AudioServer.get_bus_effect_count(bus_idx)):
+		var effect: AudioEffect = AudioServer.get_bus_effect(bus_idx, i)
+		if effect is AudioEffectPitchShift:
+			_bgm_pitch_shift = effect as AudioEffectPitchShift
+			_bgm_pitch_shift_latency_sec = _pitch_shift_latency_sec(_bgm_pitch_shift)
 
 
-func _play_stream(stream: AudioStreamWAV, volume_db: float, pitch_scale: float) -> void:
-	if stream == null or _players.is_empty():
+func _pitch_shift_latency_sec(effect: AudioEffectPitchShift) -> float:
+	## ピッチシフト（STFT）の入力バッファ遅延 = FFT長 - ホップ長（FFT長 / oversampling）
+	var fft_frames: float = float(256 << effect.fft_size)
+	return fft_frames * (1.0 - 1.0 / float(effect.oversampling)) / AudioServer.get_mix_rate()
+
+
+func _bgm_loop_sec() -> float:
+	return _beats_to_sec(float(CHORD_PROGRESSION.size() * BEATS_PER_BAR))
+
+
+func _beats_to_sec(beats: float) -> float:
+	return beats * 60.0 / bgm_source_bpm
+
+
+func _play_stream(stream: AudioStreamWAV, volume_db: float, pitch_scale: float = 1.0) -> void:
+	if _is_muted or stream == null or _players.is_empty():
 		return
 	var player: AudioStreamPlayer = _players[_next_player_idx]
 	_next_player_idx = (_next_player_idx + 1) % _players.size()
 	player.stream = stream
 	player.volume_db = volume_db
-	player.pitch_scale = clampf(pitch_scale, 0.4, 2.8)
+	player.pitch_scale = pitch_scale
 	player.play()
 
 
