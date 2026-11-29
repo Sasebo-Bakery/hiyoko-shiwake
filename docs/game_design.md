@@ -38,6 +38,7 @@
   $$\text{current\_bpm} = \text{lerp}(\text{min\_run\_bpm}, \text{max\_run\_bpm}, \text{\_heat\_ratio}) \times \text{\_drive\_factor}$$
 - `Main` がコンベアーの `speed_updated` 受信時（毎フレーム）に `RhythmAudioSystem.sync_bgm(belt_beat_pos, current_bpm)` を呼ぶ。BGM は `current_bpm ÷ bgm_source_bpm` の速度で再生し、`BGM` バスのピッチシフト（`1 ÷ 速度`）で音程を元に戻す。
   - 再生位置は `belt_beat_pos` から求め、耳に届くまでの遅延（出力遅延＋ピッチシフト遅延＋手動補正 `bgm_timing_offset_sec`）ぶん先を鳴らす。ピッチシフトは等速（`pitch_scale ≒ 1.0`）で処理がバイパスされ遅延が消えるため、その間はピッチシフト遅延を加えない。ズレが `bgm_resync_tolerance_sec` を超えたとき、一時停止からの再開時、およびバイパス状態の切替時はシークして合わせ直す。
+  - それ未満の小さなズレは、ピッチシフト稼働中（加速中）に限り再生速度を `ズレ × bgm_drift_correction_gain`（上限 ±`bgm_drift_correction_max`）だけ増減して寄せ、音程はピッチシフトで打ち消す。加速中は速度変更の反映遅れで BGM が少しずつ遅れるため、シークの音飛び（特に出力遅延の大きい Web で目立つ）を避ける目的。
   - 速度が `bgm_min_playback_rate` 未満（停止・ブレーキ中）とミス時のヒットストップ中は一時停止する。
 
 ### 音楽・鳴き声仕様（`RhythmAudioSystem`）
