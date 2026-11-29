@@ -9,7 +9,6 @@ var male_chirp_c5: AudioStreamWAV
 var female_chirp_e5: AudioStreamWAV
 var miss_wrong: AudioStreamWAV
 var miss_drop: AudioStreamWAV
-var fever_fanfare: AudioStreamWAV
 
 
 func _init() -> void:
@@ -17,7 +16,6 @@ func _init() -> void:
 	female_chirp_e5 = _build_female_chirp()
 	miss_wrong = _build_miss_wrong()
 	miss_drop = _build_miss_drop()
-	fever_fanfare = _build_fever_fanfare()
 
 
 func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
@@ -123,21 +121,3 @@ func _build_miss_drop() -> AudioStreamWAV:
 		samples[i] = sin(phase) * env * 0.46
 	return _make_wav(samples)
 
-
-func _build_fever_fanfare() -> AudioStreamWAV:
-	# フィーバー突入時の短いキラキラ4音アルペジオ
-	var duration: float = 0.28
-	var count: int = int(duration * float(MIX_RATE))
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var notes: Array[float] = [523.25, 659.25, 783.99, 1046.50]
-	var note_len: float = duration / float(notes.size())
-	for i: int in range(count):
-		var t: float = float(i) / float(MIX_RATE)
-		var idx: int = mini(int(t / note_len), notes.size() - 1)
-		var local_t: float = t - float(idx) * note_len
-		var freq: float = notes[idx]
-		var env: float = minf(1.0, local_t / 0.003) * exp(-local_t * 16.0)
-		var wave: float = sin(TAU * freq * local_t) * 0.7 + sin(TAU * freq * 2.0 * local_t) * 0.3
-		samples[i] = wave * env * 0.55
-	return _make_wav(samples)

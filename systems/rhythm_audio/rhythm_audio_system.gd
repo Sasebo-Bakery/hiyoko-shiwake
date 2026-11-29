@@ -10,7 +10,6 @@ const BGM_BUS: StringName = &"BGM"
 const CHIRP_VOLUME_DB: float = -1.5
 const WRONG_SORT_VOLUME_DB: float = -2.5
 const DROP_MISS_VOLUME_DB: float = -3.5
-const FEVER_START_VOLUME_DB: float = -2.0
 const SILENT_DB: float = -80.0
 const BGM_BASE_INDEX: int = 0
 const BGM_FEVER_LAYER_INDEX: int = 1
@@ -150,10 +149,6 @@ func play_wrong_sort() -> void:
 
 func play_drop_miss() -> void:
 	_play_stream(_bank.miss_drop, DROP_MISS_VOLUME_DB)
-
-
-func play_fever_start() -> void:
-	_play_stream(_bank.fever_fanfare, FEVER_START_VOLUME_DB)
 
 
 func _setup_bgm() -> void:

@@ -215,7 +215,6 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 		if not _is_fever and _combo >= _active_config.fever_combo_threshold:
 			_set_fever(true)
 			entered_fever = true
-			_audio.play_fever_start()
 			_effects.spawn_fever_banner(Vector2(640.0, 260.0))
 
 		# スコア計算
@@ -300,5 +299,4 @@ func _on_max_speed_test_requested() -> void:
 	if _state != SessionState.PLAYING:
 		return
 	_conveyor.boost_to_max_speed()
-	_audio.play_fever_start()
 	_effects.spawn_custom_banner(Vector2(640.0, 290.0), "⚡ MAX BPM (%d)!! ⚡" % int(roundf(_active_config.max_run_bpm)), Color(1.0, 0.64, 0.16))
