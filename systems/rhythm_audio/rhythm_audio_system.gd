@@ -2,7 +2,7 @@ class_name RhythmAudioSystem
 extends Node
 ## コンベアーの拍進行に同期する BGM ＆ 音階鳴き声プレイヤー
 ## BGM は録音済みループを「ベルトBPM ÷ 原曲BPM」の速度で再生し、BGM バスのピッチシフトで音程を元に戻す
-## （タイムストレッチ）。オス／メスの仕分け鳴き声は BGM と同じコード進行にハモる。
+## （タイムストレッチ）。フィーバー中はドラム＋シンセのレイヤーを同期再生で重ねる。オス／メスの仕分け鳴き声は BGM と同じコード進行にハモる。
 
 const POOL_SIZE: int = 16
 const BEATS_PER_BAR: int = 4
@@ -10,7 +10,9 @@ const BGM_BUS: StringName = &"BGM"
 const CHIRP_VOLUME_DB: float = -1.5
 const WRONG_SORT_VOLUME_DB: float = -2.5
 const DROP_MISS_VOLUME_DB: float = -3.5
-const FEVER_START_VOLUME_DB: float = -2.0
+const SILENT_DB: float = -80.0
+const BGM_BASE_INDEX: int = 0
+const BGM_FEVER_LAYER_INDEX: int = 1
 
 # BGM（カノン進行）のコード。1 小節 1 コードで CHORD_PROGRESSION を 1 周すると BGM も 1 ループする
 enum Chord { C, G, AM, EM, F }
@@ -35,10 +37,14 @@ const FEMALE_CHIRP_SCALE: Array[Array] = [
 
 ## BGM ループ音源（先頭が 1 小節目の頭、長さは CHORD_PROGRESSION 1 周ぶん。インポート設定で loop=true）
 @export var bgm_stream: AudioStream = preload("res://assets/audio/hiyoko_shiwake_bgm.ogg")
+## フィーバー中に重ねるドラム＋シンセのレイヤー（bgm_stream と同じテンポ・長さ・頭出し）
+@export var bgm_fever_layer_stream: AudioStream = preload("res://assets/audio/hiyoko_shiwake_bgm_fever.ogg")
 ## BGM 音源の原曲テンポ
 @export var bgm_source_bpm: float = 98.0
-## BGM の音量
-@export_range(-30.0, 6.0, 0.5) var bgm_volume_db: float = -8.0
+## BGM 全体の音量。ベース単体で約 -20 LUFS（モバイル／Web 向け全体ミックス -18 LUFS から効果音ぶんの余裕を引いた値）に合わせている
+@export_range(-30.0, 6.0, 0.5) var bgm_volume_db: float = -8.5
+## フィーバーレイヤーの音量（ベースに対する相対値）
+@export_range(-30.0, 6.0, 0.5) var bgm_fever_layer_volume_db: float = -1.5
 ## この再生速度（原曲比）を下回ったら BGM を一時停止する（極端な引き伸ばしノイズ防止）
 @export_range(0.1, 1.0, 0.05) var bgm_min_playback_rate: float = 0.5
 ## ベルトの拍と BGM 再生位置のズレがこれを超えたらシークして合わせ直す（秒）
@@ -50,6 +56,7 @@ var _bank: SynthSoundBank
 var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
 var _bgm_player: AudioStreamPlayer
+var _bgm_sync_stream: AudioStreamSynchronized
 var _bgm_pitch_shift: AudioEffectPitchShift
 var _bgm_output_latency_sec: float = 0.0
 var _bgm_pitch_shift_latency_sec: float = 0.0
@@ -112,6 +119,12 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 		_bgm_player.seek(target_sec)
 
 
+func set_fever(fever: bool) -> void:
+	## フィーバーレイヤーの音量を切り替える（ベースは鳴らしっぱなし）
+	if _bgm_sync_stream != null:
+		_bgm_sync_stream.set_sync_stream_volume(BGM_FEVER_LAYER_INDEX, bgm_fever_layer_volume_db if fever else SILENT_DB)
+
+
 func pause_bgm() -> void:
 	_bgm_player.stream_paused = true
 
@@ -138,15 +151,11 @@ func play_drop_miss() -> void:
 	_play_stream(_bank.miss_drop, DROP_MISS_VOLUME_DB)
 
 
-func play_fever_start() -> void:
-	_play_stream(_bank.fever_fanfare, FEVER_START_VOLUME_DB)
-
-
 func _setup_bgm() -> void:
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.name = "BgmPlayer"
 	_bgm_player.volume_db = bgm_volume_db
-	_bgm_player.stream = bgm_stream
+	_bgm_player.stream = _build_bgm_stream()
 	add_child(_bgm_player)
 	_bgm_output_latency_sec = AudioServer.get_output_latency() + bgm_timing_offset_sec
 
@@ -160,6 +169,18 @@ func _setup_bgm() -> void:
 		if effect is AudioEffectPitchShift:
 			_bgm_pitch_shift = effect as AudioEffectPitchShift
 			_bgm_pitch_shift_latency_sec = _pitch_shift_latency_sec(_bgm_pitch_shift)
+
+
+func _build_bgm_stream() -> AudioStream:
+	## ベースとフィーバーレイヤーをサンプル単位で同期再生する 1 本のストリームにまとめる（レイヤーは無音で開始）
+	if bgm_stream == null or bgm_fever_layer_stream == null:
+		return bgm_stream
+	_bgm_sync_stream = AudioStreamSynchronized.new()
+	_bgm_sync_stream.stream_count = 2
+	_bgm_sync_stream.set_sync_stream(BGM_BASE_INDEX, bgm_stream)
+	_bgm_sync_stream.set_sync_stream(BGM_FEVER_LAYER_INDEX, bgm_fever_layer_stream)
+	_bgm_sync_stream.set_sync_stream_volume(BGM_FEVER_LAYER_INDEX, SILENT_DB)
+	return _bgm_sync_stream
 
 
 func _pitch_shift_latency_sec(effect: AudioEffectPitchShift) -> float:
