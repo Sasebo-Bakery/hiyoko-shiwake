@@ -109,6 +109,9 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 	elif not is_bypassed:
 		# 小さなズレは再生速度をわずかに増減して寄せる（音程はピッチシフトで打ち消すため稼働中のみ）
 		correction = clampf(drift * bgm_drift_correction_gain, -bgm_drift_correction_max, bgm_drift_correction_max)
+		# 補正後に等速へ入るとピッチシフトがバイパスされ遅延計算と食い違うため、その場合は寄せない
+		if is_equal_approx(rate * (1.0 + correction), 1.0):
+			correction = 0.0
 	_set_bgm_rate(rate * (1.0 + correction))
 
 

@@ -26,7 +26,7 @@
   2. `F5` キー（メインシーン: `res://main/main.tscn`）で実行
 - **Web ビルド（itch.io 公開）**:
   1. エクスポートテンプレート（Web Single-Threaded）を導入する
-  2. `godot --headless --path . --export-release "Web" build/web/index.html` で書き出す
+  2. `mkdir -p build/web` で出力先を作り、`godot --headless --path . --export-release "Web" build/web/index.html` で書き出す
   3. `build/web/` の中身を zip にして itch.io にアップロードし、「This file will be played in the browser」にチェック、画面サイズを `1280 x 720` に設定する
 
 ---
