@@ -43,7 +43,7 @@
 
 ### 音楽・鳴き声仕様（`RhythmAudioSystem`）
 - BGM: `assets/audio/hiyoko_shiwake_bgm.ogg`（Ogg Vorbis、98 BPM、1 小節 1 コード × 8 小節ループ）。
-- フィーバーレイヤー: `assets/audio/hiyoko_shiwake_bgm_fever.ogg`（ドラム＋バックシンセのみ、同尺・同頭出し）。ベースと `AudioStreamSynchronized` で常に同期再生し、`RhythmAudioSystem.set_fever()` がレイヤー音量を `bgm_fever_layer_volume_db`（ベース比、既定 `-1.5 dB`）と無音で切り替える。BGM 全体の音量は `bgm_volume_db`（既定 `-8.5 dB`。ベース単体 約 -20 LUFS、フィーバー時 約 -18.7 LUFS。モバイル／Web 向けの全体ミックス目安 -18 LUFS から効果音・鳴き声ぶんの余裕を引いた値）。
+- フィーバーレイヤー: `assets/audio/hiyoko_shiwake_bgm_fever.ogg`（ドラム＋バックシンセのみ、同尺・同頭出し）。ベースと `AudioStreamSynchronized` で常に同期再生し、`RhythmAudioSystem.set_fever()` がレイヤー音量を `bgm_fever_layer_volume_db`（ベース比、既定 `-1.5 dB`）と無音で切り替える。BGM 全体の音量は `bgm_volume_db`（既定 `-8.5 dB`。ベース単体 約 -20 LUFS、フィーバー時 約 -18.3 LUFS。モバイル／Web 向けの全体ミックス目安 -18 LUFS から効果音・鳴き声ぶんの余裕を引いた値）。
 - 形式は Ogg Vorbis（q5）。MP3 はデコードが軽いがエンコーダー遅延・パディングで先頭／末尾に無音が入り、拍同期ループがずれるため不採用。同時デコードは BGM 2 本のみで CPU 負荷は問題にならない。
 - コード進行: カノン進行（`C → G → Am → Em → F → C → F → G`）。`CHORD_PROGRESSION` は BGM と一致させる。
 - 正解鳴き声:
