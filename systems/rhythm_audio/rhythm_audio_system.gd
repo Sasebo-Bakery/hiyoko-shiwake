@@ -34,6 +34,10 @@ const CHIRP_PATH_FORMAT: String = "res://assets/audio/chirps/%s_%d.wav"
 @export_range(0.1, 1.0, 0.05) var bgm_min_playback_rate: float = 0.5
 ## ベルトの拍と BGM 再生位置のズレがこれを超えたらシークして合わせ直す（秒）
 @export_range(0.02, 0.3, 0.01) var bgm_resync_tolerance_sec: float = 0.08
+## ピッチシフト稼働中、ズレ 1 秒あたりに再生速度を何割増減して寄せるか（シークの音飛びを避ける）
+@export_range(0.0, 2.0, 0.05) var bgm_drift_correction_gain: float = 0.4
+## ズレ寄せで増減する再生速度の上限（割合）。大きいほど早く寄るが音程補正の揺れが増える
+@export_range(0.0, 0.1, 0.005) var bgm_drift_correction_max: float = 0.03
 ## 自動の遅延補正（出力遅延＋ピッチシフト遅延）に足す手動補正（秒）。プラスで BGM が早く鳴る
 @export_range(-0.15, 0.15, 0.005) var bgm_timing_offset_sec: float = 0.0
 
@@ -82,11 +86,8 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 		pause_bgm()
 		return
 
-	_bgm_player.pitch_scale = rate
-	if _bgm_pitch_shift != null:
-		_bgm_pitch_shift.pitch_scale = 1.0 / rate
 	# Godot のピッチシフトは pitch_scale ≒ 1.0 で処理をバイパスし、その間は遅延も生じない
-	var is_bypassed: bool = _bgm_pitch_shift == null or is_equal_approx(_bgm_pitch_shift.pitch_scale, 1.0)
+	var is_bypassed: bool = _bgm_pitch_shift == null or is_equal_approx(rate, 1.0)
 	var latency_sec: float = _bgm_output_latency_sec + (0.0 if is_bypassed else _bgm_pitch_shift_latency_sec)
 	var bypass_changed: bool = is_bypassed != _was_pitch_shift_bypassed
 	_was_pitch_shift_bypassed = is_bypassed
@@ -96,13 +97,22 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 	var target_sec: float = fposmod(_beats_to_sec(belt_beat_pos) + latency_sec * rate, loop_sec)
 	# 一時停止中もベルトは進むため再開時は必ず、遅延量が切り替わったときも位置を合わせ直す
 	if not _bgm_player.playing or _bgm_player.stream_paused or bypass_changed:
+		_set_bgm_rate(rate)
 		_bgm_player.stream_paused = false
 		_bgm_player.play(target_sec)
 		return
-	var played_sec: float = _bgm_player.get_playback_position() + AudioServer.get_time_since_last_mix() * rate
+	var played_sec: float = _bgm_player.get_playback_position() + AudioServer.get_time_since_last_mix() * _bgm_player.pitch_scale
 	var drift: float = wrapf(target_sec - played_sec, -loop_sec * 0.5, loop_sec * 0.5)
+	var correction: float = 0.0
 	if absf(drift) > bgm_resync_tolerance_sec:
 		_bgm_player.seek(target_sec)
+	elif not is_bypassed:
+		# 小さなズレは再生速度をわずかに増減して寄せる（音程はピッチシフトで打ち消すため稼働中のみ）
+		correction = clampf(drift * bgm_drift_correction_gain, -bgm_drift_correction_max, bgm_drift_correction_max)
+		# 補正後に等速へ入るとピッチシフトがバイパスされ遅延計算と食い違うため、その場合は寄せない
+		if is_equal_approx(rate * (1.0 + correction), 1.0):
+			correction = 0.0
+	_set_bgm_rate(rate * (1.0 + correction))
 
 
 func set_fever(fever: bool) -> void:
@@ -166,6 +176,13 @@ func _build_bgm_stream() -> AudioStream:
 	_bgm_sync_stream.set_sync_stream(BGM_FEVER_LAYER_INDEX, bgm_fever_layer_stream)
 	_bgm_sync_stream.set_sync_stream_volume(BGM_FEVER_LAYER_INDEX, SILENT_DB)
 	return _bgm_sync_stream
+
+
+func _set_bgm_rate(playback_rate: float) -> void:
+	## BGM の再生速度を変え、ピッチシフトで音程を原曲に戻す
+	_bgm_player.pitch_scale = playback_rate
+	if _bgm_pitch_shift != null:
+		_bgm_pitch_shift.pitch_scale = 1.0 / playback_rate
 
 
 func _pitch_shift_latency_sec(effect: AudioEffectPitchShift) -> float:

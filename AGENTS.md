@@ -23,6 +23,7 @@
 - **解像度・ストレッチ**: `1280 x 720` / `window/stretch/mode="canvas_items"` / `aspect="keep"`
 - **言語**: GDScript 2.0（厳格な静的型付け必須）
 - **メインシーン**: `res://main/main.tscn`
+- **配布形態**: itch.io 向け Web ビルド（`export_presets.cfg` の `Web` プリセット）。音声同期を変更したら Web ビルドでも確認する。
 - **入力アクション**（`project.godot` 定義済み）:
   - `belt_advance`: `Right`, `D`
   - `sort_male`: `Up`, `W`
