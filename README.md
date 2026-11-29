@@ -47,7 +47,7 @@
 ```text
 res://
 ├── assets/                 # 日本語対応テーマ・フォント (SystemFont)
-│   └── audio/              # BGM 音源
+│   └── audio/              # BGM 音源（通常／フィーバー）
 ├── data/                   # カスタム Resource (GameConfig, ChickProfile) と難易度プリセット (.tres)
 ├── docs/                   # ゲーム仕様書などの設計ドキュメント
 ├── effects/                # ポップエフェクト層（ヒットリング・紙吹雪・文字演出）

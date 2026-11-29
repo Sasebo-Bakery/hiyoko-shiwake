@@ -164,7 +164,7 @@ func _start_game() -> void:
 	_wrong_count = 0
 	_drop_count = 0
 	_max_bpm = 0.0
-	_is_fever = false
+	_set_fever(false)
 	_hitstop_timer = 0.0
 	_shake_strength = 0.0
 	_stage_root.position = Vector2.ZERO
@@ -213,10 +213,8 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 
 		var entered_fever: bool = false
 		if not _is_fever and _combo >= _active_config.fever_combo_threshold:
-			_is_fever = true
+			_set_fever(true)
 			entered_fever = true
-			_conveyor.set_fever(true)
-			_hud.set_fever(true)
 			_audio.play_fever_start()
 			_effects.spawn_fever_banner(Vector2(640.0, 260.0))
 
@@ -248,10 +246,15 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 func _break_combo() -> void:
 	_combo = 0
 	if _is_fever:
-		_is_fever = false
-		_conveyor.set_fever(false)
-		_hud.set_fever(false)
+		_set_fever(false)
 	_hud.update_score_and_combo(_score, 0, false)
+
+
+func _set_fever(fever: bool) -> void:
+	_is_fever = fever
+	_conveyor.set_fever(fever)
+	_hud.set_fever(fever)
+	_audio.set_fever(fever)
 
 
 func _trigger_shake(strength: float, vertical_only: bool) -> void:
