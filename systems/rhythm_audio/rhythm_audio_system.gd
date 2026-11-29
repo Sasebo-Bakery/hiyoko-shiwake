@@ -1,41 +1,26 @@
 class_name RhythmAudioSystem
 extends Node
-## コンベアーの拍進行に同期する BGM ＆ 音階鳴き声プレイヤー
+## コンベアーの拍進行に同期する BGM ＆ 鳴き声プレイヤー
 ## BGM は録音済みループを「ベルトBPM ÷ 原曲BPM」の速度で再生し、BGM バスのピッチシフトで音程を元に戻す
-## （タイムストレッチ）。フィーバー中はドラム＋シンセのレイヤーを同期再生で重ねる。オス／メスの仕分け鳴き声は BGM と同じコード進行にハモる。
+## （タイムストレッチ）。フィーバー中はドラム＋シンセのレイヤーを同期再生で重ねる。仕分け鳴き声は BGM の調に溶け込む音程で鳴る。
 
 const POOL_SIZE: int = 16
 const BEATS_PER_BAR: int = 4
 const BGM_BUS: StringName = &"BGM"
-const CHIRP_VOLUME_DB: float = -1.5
+const CHIRP_VOLUME_DB: float = -6.0
 const WRONG_SORT_VOLUME_DB: float = -2.5
 const DROP_MISS_VOLUME_DB: float = -3.5
 const SILENT_DB: float = -80.0
 const BGM_BASE_INDEX: int = 0
 const BGM_FEVER_LAYER_INDEX: int = 1
 
-# BGM（カノン進行）のコード。1 小節 1 コードで CHORD_PROGRESSION を 1 周すると BGM も 1 ループする
-enum Chord { C, G, AM, EM, F }
-const CHORD_PROGRESSION: Array[int] = [Chord.C, Chord.G, Chord.AM, Chord.EM, Chord.F, Chord.C, Chord.F, Chord.G]
-# 以下のテーブルは Chord の並び順で 1 行ずつ
-# オス鳴き声の音階（C5基準の半音オフセット）
-const MALE_CHIRP_SCALE: Array[Array] = [
-	[0, 2, 4, 7],   # C
-	[-5, -1, 2, 4], # G
-	[-3, 0, 4, 7],  # Am
-	[-1, 2, 4, 7],  # Em: B D E G
-	[-7, -3, 0, 2], # F
-]
-# メス鳴き声の音階（E5基準の半音オフセット）
-const FEMALE_CHIRP_SCALE: Array[Array] = [
-	[0, 3, 5, 8],   # C: E G A C
-	[-2, 2, 3, 7],  # G: D F# G B
-	[0, 3, 5, 8],   # Am: E G A C
-	[0, 3, 7, 10],  # Em: E G B D
-	[1, 5, 8, 10],  # F: F A C D
-]
+# BGM ループの小節数（カノン進行 1 周）
+const BGM_LOOP_BARS: int = 8
+# 鳴き声は BGM のどのコード上でも濁らない音程を段階別ファイルで持つ。
+# 0 から番号順に読み込み、コンボごとに次の段階へ駆け上がって 1 周したら戻る
+const CHIRP_PATH_FORMAT: String = "res://assets/audio/chirps/%s_%d.wav"
 
-## BGM ループ音源（先頭が 1 小節目の頭、長さは CHORD_PROGRESSION 1 周ぶん。インポート設定で loop=true）
+## BGM ループ音源（先頭が 1 小節目の頭、長さは BGM_LOOP_BARS 小節ぶん。インポート設定で loop=true）
 @export var bgm_stream: AudioStream = preload("res://assets/audio/hiyoko_shiwake_bgm.ogg")
 ## フィーバー中に重ねるドラム＋シンセのレイヤー（bgm_stream と同じテンポ・長さ・頭出し）
 @export var bgm_fever_layer_stream: AudioStream = preload("res://assets/audio/hiyoko_shiwake_bgm_fever.ogg")
@@ -53,6 +38,8 @@ const FEMALE_CHIRP_SCALE: Array[Array] = [
 @export_range(-0.15, 0.15, 0.005) var bgm_timing_offset_sec: float = 0.0
 
 var _bank: SynthSoundBank
+var _male_chirps: Array[AudioStream] = []
+var _female_chirps: Array[AudioStream] = []
 var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
 var _bgm_player: AudioStreamPlayer
@@ -61,12 +48,13 @@ var _bgm_pitch_shift: AudioEffectPitchShift
 var _bgm_output_latency_sec: float = 0.0
 var _bgm_pitch_shift_latency_sec: float = 0.0
 var _was_pitch_shift_bypassed: bool = true
-var _current_chord: int = Chord.C
 var _is_muted: bool = false
 
 
 func _ready() -> void:
 	_bank = SynthSoundBank.new()
+	_male_chirps = _load_chirps("male")
+	_female_chirps = _load_chirps("female")
 	for i: int in range(POOL_SIZE):
 		var p := AudioStreamPlayer.new()
 		p.name = "Voice_%d" % i
@@ -86,9 +74,7 @@ func is_muted() -> bool:
 
 
 func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
-	## ベルトの拍位置と BPM に BGM の再生位置・速度と鳴き声用のコードを合わせる（毎フレーム呼ぶ）
-	var bar: int = int(floor(belt_beat_pos / float(BEATS_PER_BAR)))
-	_current_chord = CHORD_PROGRESSION[posmod(bar, CHORD_PROGRESSION.size())]
+	## ベルトの拍位置と BPM に BGM の再生位置・速度を合わせる（毎フレーム呼ぶ）
 	if _bgm_player.stream == null:
 		return
 	var rate: float = current_bpm / bgm_source_bpm
@@ -135,12 +121,11 @@ func stop_bgm() -> void:
 
 
 func play_sort_chirp(sex: ChickProfile.Sex, combo: int) -> void:
-	## 正解時のひよこ鳴き声：現在のコード進行に合う音階で鳴り、連続コンボで音階を駆け上がる
-	var is_male: bool = sex == ChickProfile.Sex.MALE
-	var scale_notes: Array = (MALE_CHIRP_SCALE if is_male else FEMALE_CHIRP_SCALE)[_current_chord]
-	var semi: int = int(scale_notes[(maxi(combo, 1) - 1) % scale_notes.size()])
-	var chirp: AudioStreamWAV = _bank.male_chirp_c5 if is_male else _bank.female_chirp_e5
-	_play_stream(chirp, CHIRP_VOLUME_DB, _semitone_to_pitch(semi))
+	## 正解時のひよこ鳴き声：連続コンボで音程を駆け上がる
+	var chirps: Array[AudioStream] = _male_chirps if sex == ChickProfile.Sex.MALE else _female_chirps
+	if chirps.is_empty():
+		return
+	_play_stream(chirps[(maxi(combo, 1) - 1) % chirps.size()], CHIRP_VOLUME_DB)
 
 
 func play_wrong_sort() -> void:
@@ -190,23 +175,28 @@ func _pitch_shift_latency_sec(effect: AudioEffectPitchShift) -> float:
 
 
 func _bgm_loop_sec() -> float:
-	return _beats_to_sec(float(CHORD_PROGRESSION.size() * BEATS_PER_BAR))
+	return _beats_to_sec(float(BGM_LOOP_BARS * BEATS_PER_BAR))
 
 
 func _beats_to_sec(beats: float) -> float:
 	return beats * 60.0 / bgm_source_bpm
 
 
-func _play_stream(stream: AudioStreamWAV, volume_db: float, pitch_scale: float = 1.0) -> void:
+func _load_chirps(sex_name: String) -> Array[AudioStream]:
+	var streams: Array[AudioStream] = []
+	var path: String = CHIRP_PATH_FORMAT % [sex_name, 0]
+	while ResourceLoader.exists(path):
+		streams.append(load(path) as AudioStream)
+		path = CHIRP_PATH_FORMAT % [sex_name, streams.size()]
+	return streams
+
+
+func _play_stream(stream: AudioStream, volume_db: float) -> void:
 	if _is_muted or stream == null or _players.is_empty():
 		return
 	var player: AudioStreamPlayer = _players[_next_player_idx]
 	_next_player_idx = (_next_player_idx + 1) % _players.size()
 	player.stream = stream
 	player.volume_db = volume_db
-	player.pitch_scale = pitch_scale
 	player.play()
 
-
-func _semitone_to_pitch(semitones: int) -> float:
-	return pow(2.0, float(semitones) / 12.0)

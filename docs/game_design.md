@@ -39,16 +39,14 @@
 - `Main` がコンベアーの `speed_updated` 受信時（毎フレーム）に `RhythmAudioSystem.sync_bgm(belt_beat_pos, current_bpm)` を呼ぶ。BGM は `current_bpm ÷ bgm_source_bpm` の速度で再生し、`BGM` バスのピッチシフト（`1 ÷ 速度`）で音程を元に戻す。
   - 再生位置は `belt_beat_pos` から求め、耳に届くまでの遅延（出力遅延＋ピッチシフト遅延＋手動補正 `bgm_timing_offset_sec`）ぶん先を鳴らす。ピッチシフトは等速（`pitch_scale ≒ 1.0`）で処理がバイパスされ遅延が消えるため、その間はピッチシフト遅延を加えない。ズレが `bgm_resync_tolerance_sec` を超えたとき、一時停止からの再開時、およびバイパス状態の切替時はシークして合わせ直す。
   - 速度が `bgm_min_playback_rate` 未満（停止・ブレーキ中）とミス時のヒットストップ中は一時停止する。
-- 鳴き声用の現在コードも `sync_bgm()` 内で `belt_beat_pos` から求める（1 小節 = 4 拍）。
 
 ### 音楽・鳴き声仕様（`RhythmAudioSystem`）
 - BGM: `assets/audio/hiyoko_shiwake_bgm.ogg`（Ogg Vorbis、98 BPM、1 小節 1 コード × 8 小節ループ）。
 - フィーバーレイヤー: `assets/audio/hiyoko_shiwake_bgm_fever.ogg`（ドラム＋バックシンセのみ、同尺・同頭出し）。ベースと `AudioStreamSynchronized` で常に同期再生し、`RhythmAudioSystem.set_fever()` がレイヤー音量を `bgm_fever_layer_volume_db`（ベース比、既定 `-1.5 dB`）と無音で切り替える。BGM 全体の音量は `bgm_volume_db`（既定 `-8.5 dB`。ベース単体 約 -20 LUFS、フィーバー時 約 -18.3 LUFS。モバイル／Web 向けの全体ミックス目安 -18 LUFS から効果音・鳴き声ぶんの余裕を引いた値）。
 - 形式は Ogg Vorbis（q5）。MP3 はデコードが軽いがエンコーダー遅延・パディングで先頭／末尾に無音が入り、拍同期ループがずれるため不採用。同時デコードは BGM 2 本のみで CPU 負荷は問題にならない。
-- コード進行: カノン進行（`C → G → Am → Em → F → C → F → G`）。`CHORD_PROGRESSION` は BGM と一致させる。
-- 正解鳴き声:
-  - **オス**: 元気な 2 段跳ね鳴き声（`male_chirp_c5`）、コード対応ペンタトニック音階でピッチ変化。
-  - **メス**: 甘い高音スラー鳴き声（`female_chirp_e5`）、ハモり音階でピッチ変化。
+- コード進行: カノン進行（`C → G → Am → Em → F → C → F → G`）の 8 小節ループ。`BGM_LOOP_BARS` は BGM の小節数と一致させる。
+- 正解鳴き声: `assets/audio/chirps/{male,female}_{0,1,2}.wav` をコンボごとに順に鳴らす（A → D → E と上がり、4 コンボ目で戻る）。音量は `CHIRP_VOLUME_DB`。
+  - 音程はオス／メス共通で、BGM のどのコード上でも濁らない A・D・E。オスは尻上がり、メスは尻下がりの鳴き声。
 
 ---
 
