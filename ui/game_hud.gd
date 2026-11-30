@@ -1,10 +1,10 @@
 class_name GameHud
 extends Control
 ## プレイ中のHUD（スコア・コンボ・残り時間・BPMゲージ・上下ガイド・特徴メモカード）
-## ゲームロジックを一切持たず、Mainからの更新メソッド呼び出しとミュートボタン通知のみを担当する。
+## ゲームロジックを一切持たず、Mainからの更新メソッド呼び出しとボタン操作の通知のみを担当する。
 
 signal mute_toggled
-signal max_speed_test_requested
+signal auto_play_toggled
 
 const CHICK_SCENE: PackedScene = preload("res://entities/chick/chick.tscn")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
@@ -18,13 +18,14 @@ var _bpm_label: Label
 var _bpm_bar: ProgressBar
 var _drive_hint_panel: PanelContainer
 var _drive_hint_label: Label
-var _max_speed_button: Button
+var _auto_play_button: Button
 var _mute_button: Button
 var _male_chute_badge: PanelContainer
 var _female_chute_badge: PanelContainer
 
 var _combo_pop_scale: float = 1.0
 var _is_fever: bool = false
+var _fever_multiplier: float = 1.0
 
 
 func _ready() -> void:
@@ -42,11 +43,11 @@ func _process(delta: float) -> void:
 
 func reset_hud(duration_sec: float, config: GameConfig) -> void:
 	_is_fever = false
-	if _score_caption != null and config != null:
+	_fever_multiplier = config.fever_score_multiplier
+	if _score_caption != null:
 		_score_caption.text = "SCORE [%s]" % config.mode_label
 	update_score_and_combo(0, 0, false)
 	update_timer(duration_sec, 0.0, config)
-	update_speed(0.0, 0.0, false)
 	_position_chute_badges(config)
 
 
@@ -70,7 +71,7 @@ func update_score_and_combo(score: int, combo: int, bounce: bool) -> void:
 func set_fever(fever: bool) -> void:
 	_is_fever = fever
 	if _wave_badge != null and fever:
-		_wave_badge.text = "★ FEVER TIME x1.5 ★"
+		_wave_badge.text = "★ FEVER TIME x%s ★" % String.num(_fever_multiplier, 2)
 		_wave_badge.add_theme_color_override("font_color", Color(1.0, 0.25, 0.58))
 
 
@@ -87,7 +88,7 @@ func update_timer(remaining_sec: float, elapsed_sec: float, config: GameConfig) 
 
 	if _wave_badge != null and not _is_fever:
 		if config.max_accessories <= 0:
-			_wave_badge.text = "かんたん : 装飾なし・最高速を体感！"
+			_wave_badge.text = "かんたん : 装飾なし・加速を体感！"
 			_wave_badge.add_theme_color_override("font_color", Color(0.22, 0.64, 0.56))
 		elif elapsed_sec < config.wave_intro_end_sec:
 			_wave_badge.text = "WAVE 1 : 特徴をおぼえよう！"
@@ -105,17 +106,19 @@ func update_timer(remaining_sec: float, elapsed_sec: float, config: GameConfig) 
 
 func update_speed(current_bpm: float, heat_ratio: float, is_advancing: bool) -> void:
 	if _bpm_label != null:
-		if current_bpm < 5.0:
-			_bpm_label.text = "STOP (一時停止中)"
-		else:
-			_bpm_label.text = "BPM %d" % int(roundf(current_bpm))
+		_bpm_label.text = "BPM %d" % int(roundf(current_bpm))
 	if _bpm_bar != null:
 		_bpm_bar.value = heat_ratio * 100.0
 	if _drive_hint_label != null:
 		if is_advancing:
-			_drive_hint_label.text = "▶ ベルト運転中！ 離すとストップ"
+			_drive_hint_label.text = "▶ 加速中！ 離すと速度キープ"
 		else:
 			_drive_hint_label.text = "[→ / D 長押し] ベルト加速   [↑ / W] オス   [↓ / S] メス"
+
+
+func set_auto_play_state(enabled: bool) -> void:
+	if _auto_play_button != null:
+		_auto_play_button.text = "オート: ON (T)" if enabled else "オート: OFF (T)"
 
 
 func set_mute_state(muted: bool) -> void:
@@ -163,7 +166,7 @@ func _build_ui() -> void:
 	center_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	center_panel.add_child(center_vbox)
 
-	_timer_label = _make_label("01:30", 36, OUTLINE_COLOR)
+	_timer_label = _make_label("00:00", 36, OUTLINE_COLOR)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_vbox.add_child(_timer_label)
 
@@ -173,8 +176,8 @@ func _build_ui() -> void:
 
 	# --- 3. 右上：スコア・コンボ・BPMメーター ---
 	var right_panel := _make_card_panel(Color(1.0, 0.99, 0.97, 0.95), Color(0.54, 0.85, 0.82))
-	right_panel.position = Vector2(932.0, 14.0)
-	right_panel.custom_minimum_size = Vector2(330.0, 134.0)
+	right_panel.position = Vector2(912.0, 14.0)
+	right_panel.custom_minimum_size = Vector2(350.0, 134.0)
 	add_child(right_panel)
 
 	var right_vbox := VBoxContainer.new()
@@ -189,12 +192,12 @@ func _build_ui() -> void:
 	_score_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(_score_caption)
 
-	_max_speed_button = Button.new()
-	_max_speed_button.text = "最高速(T)"
-	_max_speed_button.focus_mode = Control.FOCUS_NONE
-	_max_speed_button.add_theme_font_size_override("font_size", 12)
-	_max_speed_button.pressed.connect(_on_max_speed_pressed)
-	top_row.add_child(_max_speed_button)
+	_auto_play_button = Button.new()
+	_auto_play_button.text = "オート: OFF (T)"
+	_auto_play_button.focus_mode = Control.FOCUS_NONE
+	_auto_play_button.add_theme_font_size_override("font_size", 12)
+	_auto_play_button.pressed.connect(_on_auto_play_pressed)
+	top_row.add_child(_auto_play_button)
 
 	_mute_button = Button.new()
 	_mute_button.text = "音: ON (M)"
@@ -215,7 +218,7 @@ func _build_ui() -> void:
 	_combo_label.visible = false
 	score_row.add_child(_combo_label)
 
-	_bpm_label = _make_label("STOP (一時停止中)", 14, Color(0.32, 0.58, 0.62))
+	_bpm_label = _make_label("BPM", 14, Color(0.32, 0.58, 0.62))
 	right_vbox.add_child(_bpm_label)
 
 	_bpm_bar = ProgressBar.new()
@@ -311,5 +314,5 @@ func _on_mute_pressed() -> void:
 	mute_toggled.emit()
 
 
-func _on_max_speed_pressed() -> void:
-	max_speed_test_requested.emit()
+func _on_auto_play_pressed() -> void:
+	auto_play_toggled.emit()

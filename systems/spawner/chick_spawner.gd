@@ -82,10 +82,10 @@ func _roll_hide_count(elapsed_sec: float, config: GameConfig) -> int:
 		return 0
 
 	var rolled: int = 0
-	# 序盤（0〜15秒）は装飾なしで自然に特徴を覚えられる導入（桜井 #017 / #085）
+	# 序盤は装飾なしで自然に特徴を覚えられる導入（桜井 #017 / #085）
 	if elapsed_sec < config.wave_intro_end_sec:
 		rolled = 0
-	# 中盤（15〜45秒）：装飾0〜1個が中心、後半からたまに2個
+	# 中盤：装飾0〜1個が中心、後半からたまに2個
 	elif elapsed_sec < config.wave_mid_end_sec:
 		var progress: float = (elapsed_sec - config.wave_intro_end_sec) / maxf(1.0, config.wave_mid_end_sec - config.wave_intro_end_sec)
 		var r: float = _rng.randf()
@@ -95,10 +95,10 @@ func _roll_hide_count(elapsed_sec: float, config: GameConfig) -> int:
 			rolled = 1
 		else:
 			rolled = 2
-	# クライマックス（72秒〜）：ほぼ常に1〜2個でスリルMAX
+	# クライマックス：ほぼ常に1〜2個でスリルMAX
 	elif elapsed_sec >= config.wave_climax_start_sec:
 		rolled = 2 if _rng.randf() < 0.72 else 1
-	# 本格フェーズ（45〜72秒）：1個と2個がバランスよく混ざる
+	# 本格フェーズ：1個と2個がバランスよく混ざる
 	else:
 		var r2: float = _rng.randf()
 		if r2 < 0.10:

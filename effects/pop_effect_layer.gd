@@ -107,15 +107,11 @@ func spawn_miss_burst(world_pos: Vector2, text: String) -> void:
 
 
 func spawn_fever_banner(world_pos: Vector2) -> void:
-	spawn_custom_banner(world_pos, "★ FEVER TIME!! ★", Color(1.0, 0.42, 0.72))
-
-
-func spawn_custom_banner(world_pos: Vector2, text: String, col: Color) -> void:
 	_popups.append({
 		"pos": world_pos,
 		"vel": Vector2(0.0, -65.0),
-		"text": text,
-		"color": col,
+		"text": "★ FEVER TIME!! ★",
+		"color": Color(1.0, 0.42, 0.72),
 		"scale": 1.75,
 		"age": 0.0,
 		"life": 0.95,

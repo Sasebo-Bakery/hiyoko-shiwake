@@ -26,7 +26,6 @@ var _elapsed_session_sec: float = 0.0
 
 var _belt_beat_pos: float = 0.0
 var _heat_ratio: float = 0.0
-var _drive_factor: float = 0.0
 var _current_bpm: float = 0.0
 var _last_beat_index: int = -1
 var _next_spawn_beat: int = 1
@@ -63,11 +62,10 @@ func start_session(p_config: GameConfig) -> void:
 	_is_fever = false
 	_elapsed_session_sec = 0.0
 	_belt_beat_pos = 0.0
-	_heat_ratio = 0.0
-	_drive_factor = 0.0
-	_current_bpm = 0.0
+	_set_current_bpm(config.min_run_bpm)
 	_last_beat_index = -1
-	_next_spawn_beat = 1
+	# 助走：最初のひよこを lead_in_beats 拍ぶん後ろに置く（BGM は小節頭から鳴らす）
+	_next_spawn_beat = 1 + config.lead_in_beats
 	_gate_pulse = 0.0
 	_gate_flash_alpha = 0.0
 	_top_chute_bounce = 0.0
@@ -76,16 +74,14 @@ func start_session(p_config: GameConfig) -> void:
 
 	_ensure_upcoming_chicks()
 	_update_chick_positions()
-	speed_updated.emit(0.0, 0.0, false)
+	speed_updated.emit(_current_bpm, _heat_ratio, false)
 	queue_redraw()
 
 
 func stop_session() -> void:
 	_is_running_session = false
 	_is_advancing_input = false
-	_drive_factor = 0.0
-	_current_bpm = 0.0
-	speed_updated.emit(0.0, _heat_ratio, false)
+	_set_current_bpm(config.min_run_bpm)
 	queue_redraw()
 
 
@@ -104,19 +100,9 @@ func set_session_elapsed(sec: float) -> void:
 
 
 func apply_miss_slowdown() -> void:
-	_heat_ratio = maxf(0.0, _heat_ratio - config.miss_heat_penalty)
-	_drive_factor = minf(_drive_factor, 0.35)
+	_set_current_bpm(_current_bpm - config.get_miss_bpm_penalty())
 	_gate_flash_color = Color(1.0, 0.36, 0.45)
 	_gate_flash_alpha = 0.85
-	queue_redraw()
-
-
-func boost_to_max_speed() -> void:
-	## プロト検証用：加速ゲージを一気にMAX（最高BPM）へ引き上げる
-	_heat_ratio = 1.0
-	_gate_flash_color = Color(1.0, 0.82, 0.28)
-	_gate_flash_alpha = 0.65
-	speed_updated.emit(config.max_run_bpm * _drive_factor, _heat_ratio, _is_advancing_input)
 	queue_redraw()
 
 
@@ -130,6 +116,14 @@ func get_belt_beat_pos() -> float:
 
 func get_heat_ratio() -> float:
 	return _heat_ratio
+
+
+func get_centered_chick() -> Chick:
+	## 判定枠中央に到達した未仕分けひよこ（開発用オートモードの仕分け対象）
+	var chick: Chick = _find_sortable_chick()
+	if chick != null and chick.position.x >= config.judge_zone_x:
+		return chick
+	return null
 
 
 func get_male_chute_target() -> Vector2:
@@ -202,29 +196,21 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	# コンベアー加速・停止の計算
+	# 右キー押下中のみ加速し、離している間は速度を維持する（減速はミス時のみ）
 	if _is_advancing_input:
-		_heat_ratio = minf(1.0, _heat_ratio + config.accel_ratio_per_sec * delta)
-		_drive_factor = minf(1.0, _drive_factor + 7.8 * delta)
-	else:
-		_heat_ratio = maxf(0.0, _heat_ratio - config.idle_heat_decay_per_sec * delta)
-		_drive_factor = maxf(0.0, _drive_factor - config.stop_brake_rate * delta)
+		_set_current_bpm(_current_bpm + config.get_accel_bpm_per_sec() * delta)
 
-	var target_bpm: float = lerpf(config.min_run_bpm, config.max_run_bpm, _heat_ratio)
-	_current_bpm = target_bpm * _drive_factor
+	var delta_beats: float = (_current_bpm / 60.0) * delta
+	_belt_beat_pos += delta_beats
+	var delta_px: float = delta_beats * config.beat_spacing_px
+	_belt_scroll_px = fposmod(_belt_scroll_px + delta_px, 64.0)
+	_gear_angle += delta_px * 0.028
 
-	if _current_bpm > 0.1:
-		var delta_beats: float = (_current_bpm / 60.0) * delta
-		_belt_beat_pos += delta_beats
-		var delta_px: float = delta_beats * config.beat_spacing_px
-		_belt_scroll_px = fposmod(_belt_scroll_px + delta_px, 64.0)
-		_gear_angle += delta_px * 0.028
-
-		# 拍の頭を越えたらビート演出
-		var new_beat: int = int(floor(_belt_beat_pos))
-		if new_beat > _last_beat_index:
-			_last_beat_index = new_beat
-			_on_beat()
+	# 拍の頭を越えたらビート演出
+	var new_beat: int = int(floor(_belt_beat_pos))
+	if new_beat > _last_beat_index:
+		_last_beat_index = new_beat
+		_on_beat()
 
 	_ensure_upcoming_chicks()
 	_update_chick_positions()
@@ -232,6 +218,12 @@ func _process(delta: float) -> void:
 
 	speed_updated.emit(_current_bpm, _heat_ratio, _is_advancing_input)
 	queue_redraw()
+
+
+func _set_current_bpm(bpm: float) -> void:
+	## 最低 BPM を下回らないよう速度を設定し、演出用の加速度合い（理論最高速に対する比率）を更新する
+	_current_bpm = maxf(config.min_run_bpm, bpm)
+	_heat_ratio = minf(1.0, inverse_lerp(config.min_run_bpm, config.get_theoretical_max_bpm(), _current_bpm))
 
 
 func _on_beat() -> void:
@@ -336,8 +328,8 @@ func _draw_background() -> void:
 			draw_rect(Rect2(float(i) * bar_w + 6.0, VIEW_HEIGHT - h, bar_w - 12.0, h), col, true)
 
 	# 加速時のスピードライン（背景控えめ＆疾走感）
-	if _heat_ratio > 0.25 and _drive_factor > 0.2:
-		var line_alpha: float = (_heat_ratio - 0.25) * 0.45 * _drive_factor
+	if _heat_ratio > 0.25:
+		var line_alpha: float = (_heat_ratio - 0.25) * 0.45
 		var line_col := Color(1.0, 0.72, 0.82, line_alpha) if _is_fever else Color(0.55, 0.84, 0.82, line_alpha)
 		for i: int in range(8):
 			var ly: float = 90.0 + float(i) * 78.0
