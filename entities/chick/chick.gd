@@ -1,7 +1,7 @@
 class_name Chick
 extends Node2D
 ## 1匹のひよこを表現する自己完結エンティティ
-## 3種の特徴（トサカ・尻尾・羽模様）とkawaii装飾をコード描画し、
+## スプライトレイヤーで性別特徴（頭・尻尾・羽）と装飾を組み立て、
 ## ビート連動の揺れ、1フレーム反応のスクワッシュ＆ストレッチ、仕分け飛行を担当する。
 
 signal fly_finished(chick: Chick)
@@ -14,19 +14,45 @@ enum State {
 	PREVIEW,
 }
 
-const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
-const OUTLINE_WIDTH: float = 3.2
-const BEAK_COLOR: Color = Color(1.0, 0.57, 0.2)
-const MALE_COMB_COLOR: Color = Color(1.0, 0.31, 0.39)
-const MALE_WING_TIP: Color = Color(1.0, 0.49, 0.14)
-const FEMALE_WING_TIP: Color = Color(1.0, 0.98, 0.93)
-const FEMALE_HEART_COLOR: Color = Color(1.0, 0.48, 0.68)
+## 256x256 スプライトを既存のベルトサイズ（胴体幅約92px）に合わせるスケール
+const SPRITE_SCALE: float = 0.42
+## 256x256 キャンバスの胴体中心(x=144)を原点に、底面(y=250)を接地位置(y=46)に合わせるオフセット
+const SPRITE_DRAW_OFFSET: Vector2 = Vector2(-60.5, -59.0)
+## ぷにっと変形の重心（足元寄り）
+const PIVOT_OFFSET: Vector2 = Vector2(0.0, 38.0)
 ## ヒットストップ中の横揺れ幅（ピクセル）
 const HOLD_SHAKE_PX: float = 4.0
+
+const TEX_BODY: Texture2D = preload("res://assets/sprites/chick/body.png")
+const TEX_MALE_HEAD: Texture2D = preload("res://assets/sprites/chick/male_head.png")
+const TEX_FEMALE_HEAD: Texture2D = preload("res://assets/sprites/chick/female_head.png")
+const TEX_MALE_TAIL: Texture2D = preload("res://assets/sprites/chick/male_tail.png")
+const TEX_FEMALE_TAIL: Texture2D = preload("res://assets/sprites/chick/female_tail.png")
+const TEX_MALE_WING: Texture2D = preload("res://assets/sprites/chick/male_wing.png")
+const TEX_FEMALE_WING: Texture2D = preload("res://assets/sprites/chick/female_wing.png")
+
+# TODO: 頭装飾・追加の尻尾装飾アセットが完成したらここへ追加する
+const HEAD_ACCESSORY_TEXTURES: Dictionary = {}
+const TAIL_ACCESSORY_TEXTURES: Dictionary = {
+	ChickProfile.TailAccessory.FRILL_PANTS: preload("res://assets/sprites/chick/acc_tail_1.png"),
+}
+const WING_ACCESSORY_TEXTURES: Dictionary = {
+	ChickProfile.WingAccessory.FRILL_CAPE: preload("res://assets/sprites/chick/acc_wing_1.png"),
+	ChickProfile.WingAccessory.CANDY_POUCH: preload("res://assets/sprites/chick/acc_wing_2.png"),
+}
 
 var profile: ChickProfile
 var slot_beat: int = 0
 var state: State = State.ON_BELT
+
+var _visual_root: Node2D
+var _body_sprite: Sprite2D
+var _head_sprite: Sprite2D
+var _tail_sprite: Sprite2D
+var _wing_sprite: Sprite2D
+var _head_acc_sprite: Sprite2D
+var _tail_acc_sprite: Sprite2D
+var _wing_acc_sprite: Sprite2D
 
 var _visual_scale: Vector2 = Vector2.ONE
 var _visual_offset: Vector2 = Vector2.ZERO
@@ -45,10 +71,13 @@ var _hold_timer: float = 0.0
 
 
 func _ready() -> void:
+	_ensure_sprite_layers()
 	# シーン単体(F6)実行でもクラッシュしないフォールバック
 	if profile == null:
 		profile = ChickProfile.new()
 		state = State.PREVIEW
+	_refresh_sprites()
+	_apply_visual_transform()
 	queue_redraw()
 
 
@@ -56,19 +85,18 @@ func setup(p_profile: ChickProfile, p_slot_beat: int) -> void:
 	profile = p_profile
 	slot_beat = p_slot_beat
 	state = State.ON_BELT
-	_visual_scale = Vector2.ONE
-	_visual_offset = Vector2.ZERO
-	_visual_rotation = 0.0
-	_highlight_amount = 0.0
+	_reset_visual_state()
+	_refresh_sprites()
+	_apply_visual_transform()
 	queue_redraw()
 
 
 func set_preview_profile(p_profile: ChickProfile) -> void:
 	profile = p_profile
 	state = State.PREVIEW
-	_visual_scale = Vector2.ONE
-	_visual_offset = Vector2.ZERO
-	_visual_rotation = 0.0
+	_reset_visual_state()
+	_refresh_sprites()
+	_apply_visual_transform()
 	queue_redraw()
 
 
@@ -85,7 +113,7 @@ func pulse_beat(strength: float = 1.0) -> void:
 	# ビートに合わせて小さくぷにっと弾む
 	_visual_scale = Vector2(1.0 + 0.11 * strength, 1.0 - 0.10 * strength)
 	_beat_bob_phase = 1.0
-	queue_redraw()
+	_apply_visual_transform()
 
 
 func launch_sorted(target_world_pos: Vector2, is_correct: bool) -> void:
@@ -109,6 +137,7 @@ func launch_sorted(target_world_pos: Vector2, is_correct: bool) -> void:
 		_visual_scale = Vector2(1.38, 0.66)
 		_spin_speed = 13.0
 		_shake_timer = 0.14
+	_apply_visual_transform()
 	queue_redraw()
 
 
@@ -126,11 +155,12 @@ func launch_drop_off() -> void:
 	_drop_velocity = Vector2(210.0, -180.0)
 	_visual_scale = Vector2(0.86, 1.22)
 	_spin_speed = 11.5
+	_apply_visual_transform()
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	var needs_redraw: bool = false
+	var needs_transform_update: bool = false
 
 	match state:
 		State.ON_BELT, State.PREVIEW:
@@ -139,11 +169,11 @@ func _process(delta: float) -> void:
 				_beat_bob_phase = maxf(0.0, _beat_bob_phase - delta * 4.5)
 				_visual_offset = Vector2(0.0, -sin(_beat_bob_phase * PI) * 7.0)
 				_visual_rotation = sin(_beat_bob_phase * TAU) * 0.04
-				needs_redraw = true
+				needs_transform_update = true
 		State.FLYING_CORRECT, State.FLYING_WRONG when _hold_timer > 0.0:
 			_hold_timer = maxf(0.0, _hold_timer - delta)
 			_visual_offset = Vector2(randf_range(-HOLD_SHAKE_PX, HOLD_SHAKE_PX), 0.0) if _hold_timer > 0.0 else Vector2.ZERO
-			needs_redraw = true
+			needs_transform_update = true
 		State.FLYING_CORRECT, State.FLYING_WRONG:
 			_fly_elapsed += delta
 			var t: float = clampf(_fly_elapsed / _fly_duration, 0.0, 1.0)
@@ -158,7 +188,7 @@ func _process(delta: float) -> void:
 				_visual_offset = Vector2(randf_range(-6.0, 6.0), randf_range(-4.0, 4.0))
 			else:
 				_visual_offset = Vector2.ZERO
-			needs_redraw = true
+			needs_transform_update = true
 			if t >= 1.0:
 				fly_finished.emit(self)
 		State.DROPPING:
@@ -167,12 +197,12 @@ func _process(delta: float) -> void:
 			position += _drop_velocity * delta
 			_visual_rotation += _spin_speed * delta
 			_visual_scale = _visual_scale.lerp(Vector2(0.85, 0.85), minf(1.0, delta * 5.0))
-			needs_redraw = true
+			needs_transform_update = true
 			if _fly_elapsed >= _fly_duration:
 				fly_finished.emit(self)
 
-	if needs_redraw:
-		queue_redraw()
+	if needs_transform_update:
+		_apply_visual_transform()
 
 
 func _draw() -> void:
@@ -187,328 +217,99 @@ func _draw() -> void:
 	if _highlight_amount > 0.05 and state == State.ON_BELT:
 		_draw_ellipse(Vector2(0.0, 4.0), Vector2(62.0, 56.0), Color(1.0, 1.0, 1.0, 0.32 * _highlight_amount))
 
-	# 重心を少し足元寄りにずらしてぷにっと変形（桜井 #253 重心をズラす）
-	var pivot := Vector2(0.0, 38.0)
-	draw_set_transform(pivot + _visual_offset, _visual_rotation, _visual_scale)
-	var offset: Vector2 = -pivot
 
-	# 1. 足
-	_draw_feet(offset)
+func _ensure_sprite_layers() -> void:
+	if _visual_root != null:
+		return
 
-	# 2. 尻尾特徴 OR 尻尾装飾（体より後ろ）
-	if profile.tail_accessory == ChickProfile.TailAccessory.NONE:
-		_draw_tail_trait(offset)
+	_visual_root = Node2D.new()
+	_visual_root.name = "VisualRoot"
+	_visual_root.position = PIVOT_OFFSET
+	add_child(_visual_root)
 
-	# 3. 胴体＆頭（まるっこいkawaiiシルエット）
-	_draw_body(offset)
+	_body_sprite = _create_part_sprite("Body", 0)
+	_body_sprite.texture = TEX_BODY
+	_tail_sprite = _create_part_sprite("TailTrait", 1)
+	_head_sprite = _create_part_sprite("HeadTrait", 1)
+	_wing_sprite = _create_part_sprite("WingTrait", 1)
+	_tail_acc_sprite = _create_part_sprite("TailAccessory", 2)
+	_wing_acc_sprite = _create_part_sprite("WingAccessory", 2)
+	_head_acc_sprite = _create_part_sprite("HeadAccessory", 2)
 
-	# 4. 尻尾装飾（おしりをすっぽり覆うパンツ・リボン）
-	if profile.tail_accessory != ChickProfile.TailAccessory.NONE:
-		_draw_tail_accessory(offset)
 
-	# 5. 頭特徴 OR 頭装飾
-	if profile.head_accessory == ChickProfile.HeadAccessory.NONE:
-		_draw_head_trait(offset)
+func _create_part_sprite(node_name: String, z_order: int) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.name = node_name
+	sprite.centered = false
+	sprite.position = SPRITE_DRAW_OFFSET - PIVOT_OFFSET
+	sprite.scale = Vector2(SPRITE_SCALE, SPRITE_SCALE)
+	sprite.z_index = z_order
+	_visual_root.add_child(sprite)
+	return sprite
+
+
+func _refresh_sprites() -> void:
+	_ensure_sprite_layers()
+	if profile == null:
+		return
+
+	var is_male: bool = (profile.sex == ChickProfile.Sex.MALE)
+
+	# 頭（オス・メスともに Body より前に表示）
+	var head_acc_tex: Texture2D = HEAD_ACCESSORY_TEXTURES.get(profile.head_accessory, null) as Texture2D
+	if head_acc_tex != null:
+		_head_sprite.visible = false
+		_head_acc_sprite.texture = head_acc_tex
+		_head_acc_sprite.visible = true
 	else:
-		_draw_head_accessory(offset)
+		_head_acc_sprite.visible = false
+		_head_sprite.texture = TEX_MALE_HEAD if is_male else TEX_FEMALE_HEAD
+		_head_sprite.visible = true
 
-	# 6. くちばし・目・ほっぺ（表情）
-	_draw_face(offset)
-
-	# 7. 羽特徴 OR 羽装飾
-	if profile.wing_accessory == ChickProfile.WingAccessory.NONE:
-		_draw_wing_trait(offset)
+	# 尻尾
+	var tail_acc_tex: Texture2D = TAIL_ACCESSORY_TEXTURES.get(profile.tail_accessory, null) as Texture2D
+	if tail_acc_tex != null:
+		_tail_sprite.visible = false
+		_tail_acc_sprite.texture = tail_acc_tex
+		_tail_acc_sprite.visible = true
 	else:
-		_draw_wing_accessory(offset)
+		_tail_acc_sprite.visible = false
+		_tail_sprite.texture = TEX_MALE_TAIL if is_male else TEX_FEMALE_TAIL
+		_tail_sprite.visible = true
 
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_feet(o: Vector2) -> void:
-	var foot_col: Color = BEAK_COLOR
-	# 左足・右足
-	draw_line(o + Vector2(-10.0, 34.0), o + Vector2(-12.0, 44.0), OUTLINE_COLOR, 5.5, true)
-	draw_line(o + Vector2(10.0, 34.0), o + Vector2(12.0, 44.0), OUTLINE_COLOR, 5.5, true)
-	draw_line(o + Vector2(-10.0, 34.0), o + Vector2(-12.0, 44.0), foot_col, 3.0, true)
-	draw_line(o + Vector2(10.0, 34.0), o + Vector2(12.0, 44.0), foot_col, 3.0, true)
-	_draw_outlined_ellipse(o + Vector2(-9.0, 44.0), Vector2(10.0, 4.5), foot_col)
-	_draw_outlined_ellipse(o + Vector2(15.0, 44.0), Vector2(10.0, 4.5), foot_col)
-
-
-func _draw_body(o: Vector2) -> void:
-	var body_col: Color = profile.body_tint
-	var shade_col: Color = body_col.darkened(0.08)
-	var hi_col: Color = body_col.lightened(0.32)
-
-	# 胴体（ふっくら洋梨シルエット）
-	_draw_outlined_ellipse(o + Vector2(-4.0, 12.0), Vector2(39.0, 31.0), body_col)
-	# お腹のやわらかい影
-	_draw_ellipse(o + Vector2(-2.0, 24.0), Vector2(30.0, 14.0), shade_col)
-	# 頭（胴体と自然につながる大きめ丸頭）
-	_draw_outlined_ellipse(o + Vector2(8.0, -16.0), Vector2(31.0, 28.0), body_col)
-	# 首の境界線を消すためのつなぎ塗り
-	_draw_ellipse(o + Vector2(3.0, 2.0), Vector2(28.0, 18.0), body_col)
-	# 頭のハイライト（光を描く）
-	_draw_ellipse(o + Vector2(14.0, -31.0), Vector2(12.0, 6.0), hi_col)
-
-
-func _draw_head_trait(o: Vector2) -> void:
-	if profile.sex == ChickProfile.Sex.MALE:
-		# オス：くっきり大きな赤い3山ギザギザトサカ（シルエットで一発識別）
-		var comb_pts := PackedVector2Array([
-			o + Vector2(-10.0, -39.0),
-			o + Vector2(-14.0, -58.0),
-			o + Vector2(-2.0, -49.0),
-			o + Vector2(5.0, -68.0),
-			o + Vector2(14.0, -50.0),
-			o + Vector2(26.0, -61.0),
-			o + Vector2(23.0, -40.0),
-		])
-		_draw_outlined_polygon(comb_pts, MALE_COMB_COLOR)
-		# トサカのつやハイライト
-		draw_circle(o + Vector2(5.0, -56.0), 3.0, Color(1.0, 0.72, 0.76))
+	# 羽
+	var wing_acc_tex: Texture2D = WING_ACCESSORY_TEXTURES.get(profile.wing_accessory, null) as Texture2D
+	if wing_acc_tex != null:
+		_wing_sprite.visible = false
+		_wing_acc_sprite.texture = wing_acc_tex
+		_wing_acc_sprite.visible = true
 	else:
-		# メス：つるんと丸い頭に小さなほわっとくるんカール（トサカなし）
-		var curl_pts := PackedVector2Array([
-			o + Vector2(4.0, -43.0),
-			o + Vector2(0.0, -52.0),
-			o + Vector2(8.0, -54.0),
-			o + Vector2(12.0, -48.0),
-		])
-		draw_polyline(curl_pts, OUTLINE_COLOR, 4.2, true)
-		draw_polyline(curl_pts, profile.body_tint.lightened(0.15), 2.0, true)
+		_wing_acc_sprite.visible = false
+		_wing_sprite.texture = TEX_MALE_WING if is_male else TEX_FEMALE_WING
+		_wing_sprite.visible = true
 
 
-func _draw_tail_trait(o: Vector2) -> void:
-	if profile.sex == ChickProfile.Sex.MALE:
-		# オス：ツンツン尖った3本羽の尻尾（鋭いシルエット＋オレンジ先端）
-		var tail_pts := PackedVector2Array([
-			o + Vector2(-34.0, 2.0),
-			o + Vector2(-66.0, -14.0),
-			o + Vector2(-50.0, 4.0),
-			o + Vector2(-74.0, 8.0),
-			o + Vector2(-52.0, 17.0),
-			o + Vector2(-64.0, 28.0),
-			o + Vector2(-34.0, 22.0),
-		])
-		_draw_outlined_polygon(tail_pts, MALE_WING_TIP)
-	else:
-		# メス：もふもふ丸いポンポン尻尾（やわらかいクリーム色の丸3つ）
-		var puff_col: Color = FEMALE_WING_TIP
-		_draw_outlined_ellipse(o + Vector2(-47.0, 2.0), Vector2(13.0, 12.0), puff_col)
-		_draw_outlined_ellipse(o + Vector2(-53.0, 14.0), Vector2(13.0, 12.0), puff_col)
-		_draw_outlined_ellipse(o + Vector2(-44.0, 21.0), Vector2(12.0, 11.0), puff_col)
-		# 中央の線をなじませる
-		_draw_ellipse(o + Vector2(-46.0, 12.0), Vector2(12.0, 11.0), puff_col)
+func _reset_visual_state() -> void:
+	_visual_scale = Vector2.ONE
+	_visual_offset = Vector2.ZERO
+	_visual_rotation = 0.0
+	_beat_bob_phase = 0.0
+	_highlight_amount = 0.0
 
 
-func _draw_wing_trait(o: Vector2) -> void:
-	# 羽本体
-	var wing_base := PackedVector2Array([
-		o + Vector2(-24.0, 4.0),
-		o + Vector2(6.0, 1.0),
-		o + Vector2(12.0, 18.0),
-		o + Vector2(-8.0, 30.0),
-		o + Vector2(-28.0, 22.0),
-	])
-	if profile.sex == ChickProfile.Sex.MALE:
-		# オス：鮮やかなオレンジ色の羽先＋ギザギザ模様
-		_draw_outlined_polygon(wing_base, profile.body_tint.darkened(0.03))
-		var tip_pts := PackedVector2Array([
-			o + Vector2(-24.0, 12.0),
-			o + Vector2(-14.0, 16.0),
-			o + Vector2(-6.0, 11.0),
-			o + Vector2(2.0, 17.0),
-			o + Vector2(11.0, 15.0),
-			o + Vector2(9.0, 20.0),
-			o + Vector2(-8.0, 29.0),
-			o + Vector2(-27.0, 21.0),
-		])
-		_draw_outlined_polygon(tip_pts, MALE_WING_TIP)
-	else:
-		# メス：クリーム白の羽先＋かわいいピンクのハート模様
-		_draw_outlined_polygon(wing_base, FEMALE_WING_TIP)
-		_draw_mini_heart(o + Vector2(-9.0, 16.0), 7.5, FEMALE_HEART_COLOR)
-
-
-func _draw_head_accessory(o: Vector2) -> void:
-	match profile.head_accessory:
-		ChickProfile.HeadAccessory.STRAWBERRY_BERET:
-			# いちごベレー帽（トサカ領域を完全に隠す）
-			_draw_outlined_ellipse(o + Vector2(6.0, -45.0), Vector2(31.0, 17.0), Color(1.0, 0.42, 0.56))
-			# ヘタ（緑）
-			var leaf_pts := PackedVector2Array([
-				o + Vector2(-6.0, -58.0),
-				o + Vector2(6.0, -64.0),
-				o + Vector2(18.0, -58.0),
-				o + Vector2(6.0, -52.0),
-			])
-			_draw_outlined_polygon(leaf_pts, Color(0.45, 0.84, 0.48))
-			draw_line(o + Vector2(6.0, -60.0), o + Vector2(8.0, -68.0), OUTLINE_COLOR, 3.2, true)
-			# いちごの種ドット
-			draw_circle(o + Vector2(-9.0, -44.0), 2.3, Color(1.0, 0.94, 0.72))
-			draw_circle(o + Vector2(4.0, -41.0), 2.3, Color(1.0, 0.94, 0.72))
-			draw_circle(o + Vector2(17.0, -45.0), 2.3, Color(1.0, 0.94, 0.72))
-		ChickProfile.HeadAccessory.MINI_CROWN:
-			# もこもこ王冠（ベルベットクッション＋金の王冠でトサカ位置を隠す）
-			_draw_outlined_ellipse(o + Vector2(7.0, -45.0), Vector2(24.0, 14.0), Color(0.95, 0.34, 0.52))
-			var crown_pts := PackedVector2Array([
-				o + Vector2(-17.0, -37.0),
-				o + Vector2(-21.0, -63.0),
-				o + Vector2(-5.0, -51.0),
-				o + Vector2(7.0, -68.0),
-				o + Vector2(19.0, -51.0),
-				o + Vector2(33.0, -63.0),
-				o + Vector2(29.0, -37.0),
-			])
-			_draw_outlined_polygon(crown_pts, Color(1.0, 0.84, 0.28))
-			draw_circle(o + Vector2(7.0, -46.0), 4.2, Color(0.45, 0.85, 1.0))
-			draw_circle(o + Vector2(-7.0, -45.0), 3.0, Color(1.0, 0.45, 0.65))
-			draw_circle(o + Vector2(21.0, -45.0), 3.0, Color(1.0, 0.45, 0.65))
-		ChickProfile.HeadAccessory.RIBBON_HEADBAND:
-			# フリルボンネット＆ビッグリボン
-			_draw_outlined_ellipse(o + Vector2(6.0, -45.0), Vector2(30.0, 15.0), Color(1.0, 0.97, 0.99))
-			var bow_left := PackedVector2Array([
-				o + Vector2(5.0, -52.0),
-				o + Vector2(-18.0, -66.0),
-				o + Vector2(-21.0, -44.0),
-			])
-			var bow_right := PackedVector2Array([
-				o + Vector2(7.0, -52.0),
-				o + Vector2(30.0, -66.0),
-				o + Vector2(32.0, -44.0),
-			])
-			var ribbon_col: Color = Color(0.73, 0.56, 1.0)
-			_draw_outlined_polygon(bow_left, ribbon_col)
-			_draw_outlined_polygon(bow_right, ribbon_col)
-			_draw_outlined_ellipse(o + Vector2(6.0, -52.0), Vector2(7.5, 6.5), ribbon_col.lightened(0.15))
-
-
-func _draw_tail_accessory(o: Vector2) -> void:
-	match profile.tail_accessory:
-		ChickProfile.TailAccessory.FRILL_PANTS:
-			# もこもこフリルかぼちゃパンツ（尻尾の付け根ごと隠す）
-			var pants_col: Color = Color(0.60, 0.88, 0.98)
-			_draw_outlined_ellipse(o + Vector2(-36.0, 13.0), Vector2(22.0, 24.0), pants_col)
-			# 白いフリル縁取り
-			for i: int in range(4):
-				var fy: float = -4.0 + float(i) * 11.0
-				_draw_outlined_ellipse(o + Vector2(-20.0, fy), Vector2(6.0, 6.0), Color(1.0, 1.0, 1.0))
-		ChickProfile.TailAccessory.POLKA_BOW:
-			# 大きな水玉リボン（おしりの後ろを覆う）
-			var bow_col: Color = Color(1.0, 0.58, 0.78)
-			var top_wing := PackedVector2Array([
-				o + Vector2(-37.0, 12.0),
-				o + Vector2(-64.0, -10.0),
-				o + Vector2(-66.0, 14.0),
-			])
-			var bot_wing := PackedVector2Array([
-				o + Vector2(-37.0, 14.0),
-				o + Vector2(-66.0, 16.0),
-				o + Vector2(-60.0, 34.0),
-			])
-			_draw_outlined_polygon(top_wing, bow_col)
-			_draw_outlined_polygon(bot_wing, bow_col)
-			_draw_outlined_ellipse(o + Vector2(-41.0, 13.0), Vector2(9.0, 9.0), bow_col.lightened(0.12))
-			draw_circle(o + Vector2(-56.0, 4.0), 3.0, Color.WHITE)
-			draw_circle(o + Vector2(-54.0, 23.0), 3.0, Color.WHITE)
-
-
-func _draw_wing_accessory(o: Vector2) -> void:
-	match profile.wing_accessory:
-		ChickProfile.WingAccessory.FRILL_CAPE:
-			# パステルラベンダーのフリルケープ（羽全体をすっぽり覆う）
-			var cape_col: Color = Color(0.76, 0.68, 1.0)
-			var cape_pts := PackedVector2Array([
-				o + Vector2(-25.0, -2.0),
-				o + Vector2(15.0, -2.0),
-				o + Vector2(20.0, 25.0),
-				o + Vector2(6.0, 31.0),
-				o + Vector2(-7.0, 26.0),
-				o + Vector2(-18.0, 32.0),
-				o + Vector2(-31.0, 24.0),
-			])
-			_draw_outlined_polygon(cape_pts, cape_col)
-			# ケープ留めリボン
-			_draw_outlined_ellipse(o + Vector2(12.0, 2.0), Vector2(6.0, 5.0), Color(1.0, 0.54, 0.72))
-		ChickProfile.WingAccessory.CANDY_POUCH:
-			# ななめ掛けキャンディポシェット（羽の上に大きく乗る）
-			draw_line(o + Vector2(12.0, -4.0), o + Vector2(-18.0, 14.0), OUTLINE_COLOR, 6.0, true)
-			draw_line(o + Vector2(12.0, -4.0), o + Vector2(-18.0, 14.0), Color(1.0, 0.96, 0.98), 2.8, true)
-			_draw_outlined_ellipse(o + Vector2(-8.0, 16.0), Vector2(20.0, 16.0), Color(0.55, 0.90, 0.76))
-			# 星ボタン
-			draw_circle(o + Vector2(-8.0, 16.0), 6.5, Color(1.0, 0.92, 0.42))
-			draw_arc(o + Vector2(-8.0, 16.0), 6.5, 0.0, TAU, 16, OUTLINE_COLOR, 2.0, true)
-
-
-func _draw_face(o: Vector2) -> void:
-	# ほっぺ（チーク）
-	_draw_ellipse(o + Vector2(18.0, -6.0), Vector2(8.5, 5.5), profile.cheek_color)
-
-	# くちばし（右向き）
-	var beak_pts := PackedVector2Array([
-		o + Vector2(35.0, -19.0),
-		o + Vector2(51.0, -13.0),
-		o + Vector2(35.0, -6.0),
-	])
-	_draw_outlined_polygon(beak_pts, BEAK_COLOR)
-
-	# 目（状態ごとの表情変化）
-	var eye_pos: Vector2 = o + Vector2(22.0, -19.0)
-	match state:
-		State.FLYING_CORRECT:
-			# ニコニコ「^」目
-			draw_arc(eye_pos + Vector2(0.0, 3.0), 6.5, PI * 1.15, PI * 1.85, 12, OUTLINE_COLOR, 3.6, true)
-		State.FLYING_WRONG, State.DROPPING:
-			# びっくり「> <」目
-			draw_line(eye_pos + Vector2(-5.0, -5.0), eye_pos + Vector2(4.0, 0.0), OUTLINE_COLOR, 3.4, true)
-			draw_line(eye_pos + Vector2(4.0, 0.0), eye_pos + Vector2(-5.0, 5.0), OUTLINE_COLOR, 3.4, true)
-		_:
-			# きゅるんと丸い目＋白いハイライト2点
-			draw_circle(eye_pos, 6.2, OUTLINE_COLOR)
-			draw_circle(eye_pos + Vector2(2.0, -2.2), 2.3, Color.WHITE)
-			draw_circle(eye_pos + Vector2(-1.8, 2.0), 1.1, Color.WHITE)
-
-
-func _draw_mini_heart(center: Vector2, size: float, col: Color) -> void:
-	var pts := PackedVector2Array([
-		center + Vector2(0.0, size * 0.85),
-		center + Vector2(-size, -size * 0.1),
-		center + Vector2(-size * 0.55, -size * 0.78),
-		center + Vector2(0.0, -size * 0.25),
-		center + Vector2(size * 0.55, -size * 0.78),
-		center + Vector2(size, -size * 0.1),
-	])
-	draw_colored_polygon(pts, col)
-	var closed := PackedVector2Array(pts)
-	closed.append(pts[0])
-	draw_polyline(closed, OUTLINE_COLOR, 2.0, true)
+func _apply_visual_transform() -> void:
+	if _visual_root == null:
+		return
+	_visual_root.position = PIVOT_OFFSET + _visual_offset
+	_visual_root.rotation = _visual_rotation
+	_visual_root.scale = _visual_scale
 
 
 func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
-	var pts := _make_ellipse_points(center, radii, 24)
-	draw_colored_polygon(pts, color)
-
-
-func _draw_outlined_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
-	var pts := _make_ellipse_points(center, radii, 24)
-	draw_colored_polygon(pts, color)
-	var closed := PackedVector2Array(pts)
-	closed.append(pts[0])
-	draw_polyline(closed, OUTLINE_COLOR, OUTLINE_WIDTH, true)
-
-
-func _draw_outlined_polygon(pts: PackedVector2Array, color: Color) -> void:
-	draw_colored_polygon(pts, color)
-	var closed := PackedVector2Array(pts)
-	closed.append(pts[0])
-	draw_polyline(closed, OUTLINE_COLOR, OUTLINE_WIDTH, true)
-
-
-func _make_ellipse_points(center: Vector2, radii: Vector2, segments: int) -> PackedVector2Array:
+	var segments: int = 24
 	var pts := PackedVector2Array()
 	pts.resize(segments)
 	for i: int in range(segments):
 		var angle: float = TAU * float(i) / float(segments)
 		pts[i] = center + Vector2(cos(angle) * radii.x, sin(angle) * radii.y)
-	return pts
+	draw_colored_polygon(pts, color)
