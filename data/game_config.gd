@@ -41,8 +41,6 @@ extends Resource
 @export var on_beat_bonus_score: int = 10
 ## フィーバー時のスコア倍率（連続正解のご褒美はこの倍率に一本化）
 @export var fever_score_multiplier: float = 2.0
-## 1スコアあたりの換算出荷単価（リザルト演出用）
-@export var yen_per_score: float = 1.2
 
 @export_group("Rank")
 ## ランク SSS / SS / S / A / B に必要なスコア（決め方は docs/game_design.md のランク基準を参照）
