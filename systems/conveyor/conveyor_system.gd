@@ -106,16 +106,8 @@ func apply_miss_slowdown() -> void:
 	queue_redraw()
 
 
-func get_current_bpm() -> float:
-	return _current_bpm
-
-
 func get_belt_beat_pos() -> float:
 	return _belt_beat_pos
-
-
-func get_heat_ratio() -> float:
-	return _heat_ratio
 
 
 func get_centered_chick() -> Chick:

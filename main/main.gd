@@ -28,11 +28,10 @@ var _score: int = 0
 var _combo: int = 0
 var _max_combo: int = 0
 var _correct_count: int = 0
-var _wrong_count: int = 0
-var _drop_count: int = 0
+var _miss_count: int = 0
 var _max_bpm: float = 0.0
 var _is_fever: bool = false
-# TODO: 開発用のため最終的に削除する（T キー・HUD のオートボタン・ConveyorSystem.get_centered_chick()・タイトル画面の操作説明・関連ドキュメントも含む）
+# TODO: 開発用のため最終的に削除する（T キー・ConveyorSystem.get_centered_chick()・関連ドキュメントも含む）
 ## 開発用オートモード（判定枠中央に来たひよこを自動で正しく仕分ける。→は手動のまま）
 var _is_auto_play: bool = false
 
@@ -54,13 +53,11 @@ func _ready() -> void:
 	_conveyor.chick_missed.connect(_on_chick_missed)
 	_conveyor.speed_updated.connect(_on_speed_updated)
 	_hud.mute_toggled.connect(_on_mute_toggled)
-	_hud.auto_play_toggled.connect(_on_auto_play_toggled)
 	_overlays.start_requested.connect(_on_start_requested)
 	_overlays.retry_requested.connect(_start_game)
 	_overlays.title_requested.connect(_return_to_title)
 
 	_hud.visible = false
-	_hud.reset_hud(_active_config.game_duration_sec, _active_config)
 	_overlays.show_title()
 
 
@@ -102,7 +99,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event is InputEventKey:
 				var key_ev := event as InputEventKey
 				if key_ev.pressed and key_ev.keycode == KEY_T:
-					_on_auto_play_toggled()
+					_is_auto_play = not _is_auto_play
 
 
 func _process(delta: float) -> void:
@@ -133,7 +130,7 @@ func _process(delta: float) -> void:
 	_elapsed_sec += delta
 	_remaining_sec = maxf(0.0, _active_config.game_duration_sec - _elapsed_sec)
 	_conveyor.set_session_elapsed(_elapsed_sec)
-	_hud.update_timer(_remaining_sec, _elapsed_sec, _active_config)
+	_hud.update_timer(_remaining_sec)
 
 	if _remaining_sec <= 0.0:
 		_finish_game()
@@ -169,8 +166,7 @@ func _start_game() -> void:
 	_combo = 0
 	_max_combo = 0
 	_correct_count = 0
-	_wrong_count = 0
-	_drop_count = 0
+	_miss_count = 0
 	_max_bpm = 0.0
 	_set_fever(false)
 	_hitstop_timer = 0.0
@@ -182,7 +178,8 @@ func _start_game() -> void:
 	_conveyor.set_process(true)
 	_conveyor.start_session(_active_config)
 	_hud.visible = true
-	_hud.reset_hud(_active_config.game_duration_sec, _active_config)
+	var mode_color: Color = OverlayScreens.EASY_MODE_COLOR if _use_easy_mode else OverlayScreens.NORMAL_MODE_COLOR
+	_hud.reset_hud(_active_config, mode_color)
 	_overlays.hide_all()
 
 
@@ -195,11 +192,9 @@ func _finish_game() -> void:
 	_overlays.show_result(
 		_score,
 		_correct_count,
-		_wrong_count,
-		_drop_count,
+		_miss_count,
 		_max_combo,
 		_max_bpm,
-		_active_config.yen_per_score,
 		_active_config.mode_label,
 		_active_config.get_rank_index(_score)
 	)
@@ -237,7 +232,7 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 		sorted_chick.hold_pose(_active_config.correct_hitstop_sec * (1.3 if (is_on_beat or entered_fever) else 1.0))
 		_trigger_shake(_active_config.correct_shake_strength * (1.5 if is_on_beat else 1.0), true)
 	else:
-		_wrong_count += 1
+		_miss_count += 1
 		_break_combo()
 		_audio.play_wrong_sort()
 		_effects.spawn_miss_burst(world_pos, "ぎゃくっ！×")
@@ -278,7 +273,7 @@ func _update_screen_shake(delta: float) -> void:
 func _on_chick_missed(_chick: Chick, world_pos: Vector2) -> void:
 	if _state != SessionState.PLAYING:
 		return
-	_drop_count += 1
+	_miss_count += 1
 	_break_combo()
 	_audio.play_drop_miss()
 	_effects.spawn_miss_burst(world_pos, "あっ…落ちた！")
@@ -296,8 +291,3 @@ func _on_mute_toggled() -> void:
 	var next_muted: bool = not _audio.is_muted()
 	_audio.set_muted(next_muted)
 	_hud.set_mute_state(next_muted)
-
-
-func _on_auto_play_toggled() -> void:
-	_is_auto_play = not _is_auto_play
-	_hud.set_auto_play_state(_is_auto_play)
