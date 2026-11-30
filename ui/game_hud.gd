@@ -153,8 +153,8 @@ func _build_ui() -> void:
 	rows_hbox.add_theme_constant_override("separation", 12)
 	legend_vbox.add_child(rows_hbox)
 
-	rows_hbox.add_child(_make_mini_trait_box(ChickProfile.Sex.MALE, "♂ オス [↑/W]", "赤トサカ\nツン尻尾\nオレンジ羽", Color(0.20, 0.56, 0.84)))
-	rows_hbox.add_child(_make_mini_trait_box(ChickProfile.Sex.FEMALE, "♀ メス [↓/S]", "まる頭\nまる尻尾\n白ハート羽", Color(0.88, 0.32, 0.56)))
+	rows_hbox.add_child(_make_mini_trait_box(ChickProfile.Sex.MALE, "♂ オス [↑/W]", "トサカ\nツン尻尾\nオレンジ羽", Color(0.20, 0.56, 0.84)))
+	rows_hbox.add_child(_make_mini_trait_box(ChickProfile.Sex.FEMALE, "♀ メス [↓/S]", "リボン頭\nまる尻尾\nハート羽", Color(0.88, 0.32, 0.56)))
 
 	# --- 2. 上中央：タイマー＆ウェーブバッジ ---
 	var center_panel := _make_card_panel(Color(1.0, 0.99, 0.97, 0.95), Color(1.0, 0.68, 0.78))

@@ -157,8 +157,8 @@ func _build_title_screen() -> void:
 	compare_hbox.add_theme_constant_override("separation", 24)
 	vbox.add_child(compare_hbox)
 
-	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.MALE, "♂ オス  [↑ / W]", "・赤いトサカ\n・ツンツン尻尾\n・オレンジ羽先", Color(0.24, 0.62, 0.90), Color(0.92, 0.97, 1.0)))
-	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.FEMALE, "♀ メス  [↓ / S]", "・まるい頭\n・もふ丸尻尾\n・白ハート羽", Color(0.92, 0.34, 0.58), Color(1.0, 0.93, 0.96)))
+	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.MALE, "♂ オス  [↑ / W]", "・トサカ\n・ツンツン尻尾\n・オレンジ羽", Color(0.24, 0.62, 0.90), Color(0.92, 0.97, 1.0)))
+	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.FEMALE, "♀ メス  [↓ / S]", "・ピンクのリボン\n・もふ丸尻尾\n・ハート羽", Color(0.92, 0.34, 0.58), Color(1.0, 0.93, 0.96)))
 
 	# モード切替（むずかしい / かんたん）
 	var mode_hbox := HBoxContainer.new()
