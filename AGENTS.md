@@ -10,7 +10,7 @@
 
 - **ジャンル**: ベルトコンベアー × リズム同期 × ひよこオスメス鑑別スコアアタック
 - **体験の灯台（コンセプト）**:
-  1. **加速と停止のリスク＆リターン**: `→/D` 長押しでコンベアーと BGM が加速して高得点＆爽快感が増すが判断がシビアになる。離せば安全に吟味できるが加速が落ちる。
+  1. **加速のリスク＆リターン**: `→/D` 長押しでコンベアーと BGM が加速（上限なし）して高得点＆爽快感が増すが判断がシビアになる。離すと速度を維持し、減速はミス時のみ。押しっぱなしでは捌けない速さになるため、離すタイミングと再加速が戦略になる。
   2. **ビート完全同期とゴキゲンな鳴き声**: コンベアー進行がそのまま音楽の拍を刻み、正確な仕分け鳴き声が BGM の調に溶け込みながらコンボで駆け上がる気持ちよさ。
   3. **かわいさ × 公平な視覚パズル**: 3 部位の特徴（頭・尻尾・羽）のうち装飾で隠れるのは最大 2 部位までとし、**常に最低 1 部位は視認可能（`ChickProfile.is_fair() == true`）** を厳守する。
   4. **視認性・手応え・即リトライ**: パステル背景でも埋もれない濃い縁取り（`OUTLINE_COLOR`）、色だけでなくシルエット差による判別性、1 フレーム反応・微ヒットストップ・短いリトライ導線。
@@ -39,9 +39,9 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 
 | パス | クラス | 単一責務 |
 | --- | --- | --- |
-| `data/game_config.gd` | `GameConfig` | 速度・BPM・時間・判定幅・スコア・ウェーブ等の調整パラメータ `Resource` |
-| `data/default_game_config.tres` | — | 通常モード（`ふつう`）プリセット |
-| `data/easy_game_config.tres` | — | プロト検証用（`かんたん`）プリセット（装飾なし・加速2倍） |
+| `data/game_config.gd` | `GameConfig` | 速度・BPM・時間・判定幅・スコア・ランク・ウェーブ等の調整パラメータ `Resource` と、そこから決まる値（加減速量・1 匹の得点・ランク等）の計算 |
+| `data/default_game_config.tres` | — | `むずかしい` モードのプリセット |
+| `data/easy_game_config.tres` | — | `かんたん` モードのプリセット（装飾なし・加速とミス時の減速は `むずかしい` の半分） |
 | `data/chick_profile.gd` | `ChickProfile` | ひよこ 1 体の性別・装飾・色味と公平性チェック (`is_fair()`) |
 | `entities/chick/chick.gd` | `Chick` | ひよこ 1 体の状態・kawaii ベクター描画・ビート揺れ・飛行演出 |
 | `systems/spawner/chick_spawner.gd` | `ChickSpawner` | 経過時間と `GameConfig` に応じた公平な `ChickProfile` 生成 |
@@ -53,9 +53,9 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `assets/audio/chirps/{male,female}_N.wav` | — | オス／メスの仕分け鳴き声（コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪・ポップテキスト描画（ヒットストップ中も動く） |
-| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（特徴メモ・タイマー・スコア・コンボ・BPM ゲージ・検証ボタン） |
+| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（特徴メモ・タイマー・スコア・コンボ・BPM ゲージ・音の ON/OFF ボタン・開発用のオートボタン） |
 | `ui/overlay_screens.gd` | `OverlayScreens` | タイトル画面（モード選択）とリザルト画面（ランク・査定額・即リトライ） |
-| `main/main.gd` | `Main` | ルート調停（セッション状態、スコア/コンボ/フィーバー計算、ヒットストップ、画面振動） |
+| `main/main.gd` | `Main` | ルート調停（セッション状態、スコア集計、コンボ/フィーバー管理、ヒットストップ、画面振動） |
 
 ### ノード間通信（Call Down, Signal Up）
 
@@ -64,7 +64,7 @@ Main (Orchestrator)
  ├── calls down ──▶ ConveyorSystem ──signals──▶ chick_missed / speed_updated
  ├── calls down ──▶ RhythmAudioSystem
  ├── calls down ──▶ PopEffectLayer
- ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled / max_speed_test_requested
+ ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled / auto_play_toggled
  └── calls down ──▶ OverlayScreens ──signals──▶ start_requested / retry_requested / title_requested
 ```
 
@@ -84,7 +84,7 @@ Main (Orchestrator)
    - ゲームバランスに関わる数値はスクリプトへ直書きせず、`GameConfig`（`.tres`）へ `@export` 追加して調整可能にする。
    - ランタイムで `.tres` のプロパティを書き換えない（必要なら `.duplicate()` か別変数を使う）。
 5. **UI とロジックの分離**:
-   - `GameHud` / `OverlayScreens` にスコア計算や判定ロジックを書かない。`Main` が計算して更新メソッドを呼ぶ。
+   - `GameHud` / `OverlayScreens` にスコア計算や判定ロジックを書かない。得点・ランクは `GameConfig` の関数で求め、`Main` が結果を渡す。
 6. **Autoload 最小化**:
    - 現在 Autoload は未使用。ローカルな親子通信で済むものを安易に Autoload / EventBus 化しない。
 7. **`.tscn` / `.tres` と Git の扱い**:
@@ -104,6 +104,7 @@ Main (Orchestrator)
 ### A. 難易度プリセット・パラメータを調整／追加したいとき
 1. 新パラメータが必要なら `data/game_config.gd` に `@export` を追加する。
 2. `data/default_game_config.tres` と `data/easy_game_config.tres` に値を反映する（新プリセットを作る場合は `.tres` を追加し、`main/main.tscn` から注入）。
+   - 加速量・ミス時減速量（`accel_bpm_per_sec` / `miss_bpm_penalty`）は、かんたんが `speed_change_source` でむずかしいを参照し `speed_change_scale` 倍するため、むずかしい側だけ変えればよい。値は `get_accel_bpm_per_sec()` / `get_miss_bpm_penalty()` で読む。
 3. `docs/game_design.md` のパラメータ表も同期更新する。
 
 ### B. ひよこの新しい装飾・特徴を追加したいとき
@@ -153,4 +154,4 @@ Main (Orchestrator)
 - ビジュアルはすべてコード描画（`_draw()`）、ミス効果音はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
 - BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
 - ハイスコア永続保存（`SaveManager`）、音量設定 UI（マスター／BGM／効果音バスのスライダー＋設定保存）、キーコンフィグ UI、ゲームパッド対応、タイトル／リザルト専用 BGM は未実装。
-- プレイ中の `T` キー / `最高速(T)` ボタンおよび `かんたん` モードはプロト検証用機能（製品版での扱いは今後の仕様判断による）。
+- オートモード（プレイ中の `T` キー / `オート(T)` ボタン）は開発用の機能で、最終的に削除する。

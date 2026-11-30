@@ -9,6 +9,15 @@ signal title_requested
 
 const CHICK_SCENE: PackedScene = preload("res://entities/chick/chick.tscn")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
+## GameConfig.get_rank_index() の順（SSS, SS, S, A, B, C）
+const RANK_TEXTS: Array[String] = [
+	"ランク SSS 【神の目ひよこ鑑別士】",
+	"ランク SS 【カリスマ鑑別マスター】",
+	"ランク S 【敏腕ベテラン鑑別士】",
+	"ランク A 【いちにんまえ鑑別士】",
+	"ランク B 【ひとりだちぴよスタッフ】",
+	"ランク C 【みならいひよこ係】",
+]
 
 var _title_root: ColorRect
 var _result_root: ColorRect
@@ -82,7 +91,8 @@ func show_result(
 	max_combo: int,
 	max_bpm: float,
 	yen_per_score: float,
-	mode_label: String = "ふつう"
+	mode_label: String,
+	rank_index: int
 ) -> void:
 	visible = true
 	_title_root.visible = false
@@ -97,10 +107,9 @@ func show_result(
 	var total_attempts: int = correct_count + total_miss
 	var accuracy: float = (float(correct_count) / float(total_attempts) * 100.0) if total_attempts > 0 else 0.0
 
-	var rank_text: String = _evaluate_rank(score, accuracy)
 	if _finish_label != null:
 		_finish_label.text = "しゅうりょう！おつかれさまぴよ♪（%sモード）" % mode_label
-	_rank_label.text = rank_text
+	_rank_label.text = RANK_TEXTS[rank_index]
 	_result_score_label.text = "0 pt"
 	_shipment_label.text = "出荷査定額：¥0 相当"
 	_stats_label.text = (
@@ -114,18 +123,6 @@ func hide_all() -> void:
 	_title_root.visible = false
 	_result_root.visible = false
 	_counting_result = false
-
-
-func _evaluate_rank(score: int, accuracy: float) -> String:
-	if score >= 14000 and accuracy >= 92.0:
-		return "ランク S+ 【神の目ひよこ鑑別士】"
-	if score >= 9500 and accuracy >= 85.0:
-		return "ランク S 【カリスマ鑑別マスター】"
-	if score >= 6000:
-		return "ランク A 【敏腕ベテラン鑑別士】"
-	if score >= 3000:
-		return "ランク B 【ひとりだちぴよスタッフ】"
-	return "ランク C 【みならいひよこ係】"
 
 
 func _build_title_screen() -> void:
@@ -163,17 +160,17 @@ func _build_title_screen() -> void:
 	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.MALE, "♂ オス  [↑ / W]", "・赤いトサカ\n・ツンツン尻尾\n・オレンジ羽先", Color(0.24, 0.62, 0.90), Color(0.92, 0.97, 1.0)))
 	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.FEMALE, "♀ メス  [↓ / S]", "・まるい頭\n・もふ丸尻尾\n・白ハート羽", Color(0.92, 0.34, 0.58), Color(1.0, 0.93, 0.96)))
 
-	# モード切替（ふつう / かんたんプロト検証用）
+	# モード切替（むずかしい / かんたん）
 	var mode_hbox := HBoxContainer.new()
 	mode_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	mode_hbox.add_theme_constant_override("separation", 16)
 	vbox.add_child(mode_hbox)
 
-	_normal_mode_btn = _make_mode_button("ふつう（通常ルール）")
+	_normal_mode_btn = _make_mode_button("むずかしい")
 	_normal_mode_btn.pressed.connect(func() -> void: set_easy_selected(false))
 	mode_hbox.add_child(_normal_mode_btn)
 
-	_easy_mode_btn = _make_mode_button("かんたん（プロト・最高速確認用）")
+	_easy_mode_btn = _make_mode_button("かんたん")
 	_easy_mode_btn.pressed.connect(func() -> void: set_easy_selected(true))
 	mode_hbox.add_child(_easy_mode_btn)
 
@@ -182,7 +179,7 @@ func _build_title_screen() -> void:
 	vbox.add_child(_mode_desc_label)
 	_refresh_mode_buttons()
 
-	var controls := _make_label("操作：[→ / D 長押し] 加速（離すと停止）  [↑/W] オス  [↓/S] メス  [T] 最高速テスト", 15, OUTLINE_COLOR)
+	var controls := _make_label("操作：[→ / D 長押し] 加速（離すと速度キープ）  [↑/W] オス  [↓/S] メス  [T] オート（開発用）", 15, OUTLINE_COLOR)
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(controls)
 
@@ -255,9 +252,9 @@ func _refresh_mode_buttons() -> void:
 	_apply_mode_button_style(_easy_mode_btn, _easy_selected, Color(0.28, 0.76, 0.68))
 	if _mode_desc_label != null:
 		if _easy_selected:
-			_mode_desc_label.text = "★ かんたん：装飾なし・加速2倍・ミス減速ほぼなし（172 BPM＆フィーバーをすぐ体感！）"
+			_mode_desc_label.text = "★ かんたん：装飾なし・加速とミス減速が半分（フィーバーをすぐ体感！）"
 		else:
-			_mode_desc_label.text = "★ ふつう：時間経過で帽子＆アクセが増える通常バランス（必ず1特徴以上は見えます）"
+			_mode_desc_label.text = "★ むずかしい：時間経過で帽子＆アクセが増える（必ず1特徴以上は見えます）"
 
 
 func _make_mode_button(text: String) -> Button:

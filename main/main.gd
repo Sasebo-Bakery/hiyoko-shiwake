@@ -22,7 +22,7 @@ enum SessionState {
 var _active_config: GameConfig
 var _use_easy_mode: bool = false
 var _state: SessionState = SessionState.TITLE
-var _remaining_sec: float = 90.0
+var _remaining_sec: float = 0.0
 var _elapsed_sec: float = 0.0
 var _score: int = 0
 var _combo: int = 0
@@ -32,6 +32,9 @@ var _wrong_count: int = 0
 var _drop_count: int = 0
 var _max_bpm: float = 0.0
 var _is_fever: bool = false
+# TODO: 開発用のため最終的に削除する（T キー・HUD のオートボタン・ConveyorSystem.get_centered_chick()・タイトル画面の操作説明・関連ドキュメントも含む）
+## 開発用オートモード（判定枠中央に来たひよこを自動で正しく仕分ける。→は手動のまま）
+var _is_auto_play: bool = false
 
 # ミス時ヒットストップ＆画面振動（エフェクトは止めずにコンベアーだけ一瞬止める）
 var _hitstop_timer: float = 0.0
@@ -51,7 +54,7 @@ func _ready() -> void:
 	_conveyor.chick_missed.connect(_on_chick_missed)
 	_conveyor.speed_updated.connect(_on_speed_updated)
 	_hud.mute_toggled.connect(_on_mute_toggled)
-	_hud.max_speed_test_requested.connect(_on_max_speed_test_requested)
+	_hud.auto_play_toggled.connect(_on_auto_play_toggled)
 	_overlays.start_requested.connect(_on_start_requested)
 	_overlays.retry_requested.connect(_start_game)
 	_overlays.title_requested.connect(_return_to_title)
@@ -99,7 +102,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event is InputEventKey:
 				var key_ev := event as InputEventKey
 				if key_ev.pressed and key_ev.keycode == KEY_T:
-					_on_max_speed_test_requested()
+					_on_auto_play_toggled()
 
 
 func _process(delta: float) -> void:
@@ -120,6 +123,11 @@ func _process(delta: float) -> void:
 		return
 	elif not _conveyor.is_processing():
 		_conveyor.set_process(true)
+
+	if _is_auto_play:
+		var auto_chick: Chick = _conveyor.get_centered_chick()
+		if auto_chick != null:
+			_handle_sort_input(auto_chick.profile.sex)
 
 	# タイマー更新
 	_elapsed_sec += delta
@@ -192,7 +200,8 @@ func _finish_game() -> void:
 		_max_combo,
 		_max_bpm,
 		_active_config.yen_per_score,
-		_active_config.mode_label
+		_active_config.mode_label,
+		_active_config.get_rank_index(_score)
 	)
 
 
@@ -217,13 +226,7 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 			entered_fever = true
 			_effects.spawn_fever_banner(Vector2(640.0, 260.0))
 
-		# スコア計算
-		var combo_bonus: int = mini(_combo, _active_config.combo_bonus_cap) * _active_config.combo_step_score
-		var beat_bonus: int = _active_config.on_beat_bonus_score if is_on_beat else 0
-		var raw_points: float = float(_active_config.base_sort_score + combo_bonus + beat_bonus)
-		if _is_fever:
-			raw_points *= _active_config.fever_score_multiplier
-		_score += int(roundf(raw_points))
+		_score += _active_config.get_sort_score(is_on_beat, _is_fever)
 
 		_audio.play_sort_chirp(sex, _combo)
 		_effects.spawn_correct_burst(world_pos, sex == ChickProfile.Sex.MALE, is_on_beat, _is_fever)
@@ -295,8 +298,6 @@ func _on_mute_toggled() -> void:
 	_hud.set_mute_state(next_muted)
 
 
-func _on_max_speed_test_requested() -> void:
-	if _state != SessionState.PLAYING:
-		return
-	_conveyor.boost_to_max_speed()
-	_effects.spawn_custom_banner(Vector2(640.0, 290.0), "⚡ MAX BPM (%d)!! ⚡" % int(roundf(_active_config.max_run_bpm)), Color(1.0, 0.64, 0.16))
+func _on_auto_play_toggled() -> void:
+	_is_auto_play = not _is_auto_play
+	_hud.set_auto_play_state(_is_auto_play)

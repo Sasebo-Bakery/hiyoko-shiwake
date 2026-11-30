@@ -30,8 +30,6 @@ const CHIRP_PATH_FORMAT: String = "res://assets/audio/chirps/%s_%d.wav"
 @export_range(-30.0, 6.0, 0.5) var bgm_volume_db: float = -8.5
 ## フィーバーレイヤーの音量（ベースに対する相対値）
 @export_range(-30.0, 6.0, 0.5) var bgm_fever_layer_volume_db: float = -1.5
-## この再生速度（原曲比）を下回ったら BGM を一時停止する（極端な引き伸ばしノイズ防止）
-@export_range(0.1, 1.0, 0.05) var bgm_min_playback_rate: float = 0.5
 ## ベルトの拍と BGM 再生位置のズレがこれを超えたらシークして合わせ直す（秒）
 @export_range(0.02, 0.3, 0.01) var bgm_resync_tolerance_sec: float = 0.08
 ## ピッチシフト稼働中、ズレ 1 秒あたりに再生速度を何割増減して寄せるか（シークの音飛びを避ける）
@@ -82,7 +80,7 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 	if _bgm_player.stream == null:
 		return
 	var rate: float = current_bpm / bgm_source_bpm
-	if _is_muted or rate < bgm_min_playback_rate:
+	if _is_muted:
 		pause_bgm()
 		return
 
