@@ -7,7 +7,7 @@ extends Node
 const POOL_SIZE: int = 16
 const BEATS_PER_BAR: int = 4
 const BGM_BUS: StringName = &"BGM"
-const CHIRP_VOLUME_DB: float = -6.0
+const CHIRP_VOLUME_DB: float = -9.0
 const WRONG_SORT_VOLUME_DB: float = -2.5
 const DROP_MISS_VOLUME_DB: float = -3.5
 const SILENT_DB: float = -80.0
