@@ -24,7 +24,6 @@ rank_ss_score = 32000
 rank_s_score = 25000
 rank_a_score = 18000
 rank_b_score = 10000
-yen_per_score = 1.2
 correct_hitstop_sec = 0.028
 miss_hitstop_sec = 0.065
 correct_shake_strength = 3.0

@@ -53,8 +53,8 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `assets/audio/chirps/{male,female}_N.wav` | — | オス／メスの仕分け鳴き声（コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪・ポップテキスト描画（ヒットストップ中も動く） |
-| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（特徴メモ・タイマー・スコア・コンボ・BPM ゲージ・音の ON/OFF ボタン・開発用のオートボタン） |
-| `ui/overlay_screens.gd` | `OverlayScreens` | タイトル画面（モード選択）とリザルト画面（ランク・査定額・即リトライ） |
+| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本・タイマー・難易度・スコア・コンボ・BPM ゲージ・音の ON/OFF ボタン・仕分けと加速の操作バッジ） |
+| `ui/overlay_screens.gd` | `OverlayScreens` | タイトル画面（モード選択）とリザルト画面（モード・ランク・スコア・成績・即リトライ） |
 | `main/main.gd` | `Main` | ルート調停（セッション状態、スコア集計、コンボ/フィーバー管理、ヒットストップ、画面振動） |
 
 ### ノード間通信（Call Down, Signal Up）
@@ -64,7 +64,7 @@ Main (Orchestrator)
  ├── calls down ──▶ ConveyorSystem ──signals──▶ chick_missed / speed_updated
  ├── calls down ──▶ RhythmAudioSystem
  ├── calls down ──▶ PopEffectLayer
- ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled / auto_play_toggled
+ ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled
  └── calls down ──▶ OverlayScreens ──signals──▶ start_requested / retry_requested / title_requested
 ```
 
@@ -154,4 +154,4 @@ Main (Orchestrator)
 - ビジュアルはすべてコード描画（`_draw()`）、ミス効果音はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
 - BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
 - ハイスコア永続保存（`SaveManager`）、音量設定 UI（マスター／BGM／効果音バスのスライダー＋設定保存）、キーコンフィグ UI、ゲームパッド対応、タイトル／リザルト専用 BGM は未実装。
-- オートモード（プレイ中の `T` キー / `オート(T)` ボタン）は開発用の機能で、最終的に削除する。
+- オートモード（プレイ中の `T` キー。画面に ON/OFF は表示されない）は開発用の機能で、最終的に削除する。

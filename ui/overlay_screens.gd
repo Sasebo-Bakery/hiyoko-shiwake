@@ -1,7 +1,7 @@
 class_name OverlayScreens
 extends Control
 ## タイトル画面とリザルト画面を管理するオーバーレイUI
-## 桜井流原則（最初の導入を短く直感的に／リザルトは現実尺度＋即リトライ）を実装。
+## 桜井流原則（最初の導入を短く直感的に／リザルトは要点を絞って即リトライ）を実装。
 
 signal start_requested(use_easy_mode: bool)
 signal retry_requested
@@ -18,23 +18,31 @@ const RANK_TEXTS: Array[String] = [
 	"ランク B 【ひとりだちぴよスタッフ】",
 	"ランク C 【みならいひよこ係】",
 ]
+const NORMAL_MODE_COLOR: Color = Color(1.0, 0.54, 0.36)
+const EASY_MODE_COLOR: Color = Color(0.28, 0.76, 0.68)
+const RESULT_MODE_FONT_SIZE: int = 20
+const RESULT_MODE_COLOR: Color = Color(0.95, 0.45, 0.24)
+const STAT_MIN_WIDTH: float = 150.0
+const STAT_CAPTION_FONT_SIZE: int = 16
+const STAT_VALUE_FONT_SIZE: int = 30
+const STAT_CAPTION_COLOR: Color = Color(0.55, 0.38, 0.45)
 
 var _title_root: ColorRect
 var _result_root: ColorRect
 
 var _normal_mode_btn: Button
 var _easy_mode_btn: Button
-var _mode_desc_label: Label
 var _easy_selected: bool = false
 
-var _finish_label: Label
+var _result_mode_label: Label
 var _rank_label: Label
 var _result_score_label: Label
-var _shipment_label: Label
-var _stats_label: Label
+var _success_value_label: Label
+var _miss_value_label: Label
+var _max_combo_value_label: Label
+var _max_bpm_value_label: Label
 var _display_score: float = 0.0
 var _target_score: int = 0
-var _yen_per_score: float = 1.2
 var _counting_result: bool = false
 var _preview_chicks: Array[Chick] = []
 var _preview_pulse_timer: float = 0.0
@@ -61,8 +69,7 @@ func _process(delta: float) -> void:
 		var step: float = maxf(240.0, float(_target_score) * 2.4) * delta
 		_display_score = minf(float(_target_score), _display_score + step)
 		var shown: int = int(roundf(_display_score))
-		_result_score_label.text = "%d pt" % shown
-		_shipment_label.text = "出荷査定額：¥%d 相当" % int(roundf(float(shown) * _yen_per_score))
+		_set_result_score(shown)
 		if shown >= _target_score:
 			_counting_result = false
 
@@ -86,11 +93,9 @@ func set_easy_selected(easy: bool) -> void:
 func show_result(
 	score: int,
 	correct_count: int,
-	wrong_count: int,
-	drop_count: int,
+	miss_count: int,
 	max_combo: int,
 	max_bpm: float,
-	yen_per_score: float,
 	mode_label: String,
 	rank_index: int
 ) -> void:
@@ -100,22 +105,15 @@ func show_result(
 
 	_target_score = score
 	_display_score = 0.0
-	_yen_per_score = yen_per_score
 	_counting_result = true
 
-	var total_miss: int = wrong_count + drop_count
-	var total_attempts: int = correct_count + total_miss
-	var accuracy: float = (float(correct_count) / float(total_attempts) * 100.0) if total_attempts > 0 else 0.0
-
-	if _finish_label != null:
-		_finish_label.text = "しゅうりょう！おつかれさまぴよ♪（%sモード）" % mode_label
+	_result_mode_label.text = mode_label
 	_rank_label.text = RANK_TEXTS[rank_index]
-	_result_score_label.text = "0 pt"
-	_shipment_label.text = "出荷査定額：¥0 相当"
-	_stats_label.text = (
-		"正確仕分け：%d 匹    ミス：%d 回（誤仕分け %d / 流し落とし %d）\n"
-		+ "正確率：%.1f%%    最大コンボ：%d    最高テンポ：%d BPM"
-	) % [correct_count, total_miss, wrong_count, drop_count, accuracy, max_combo, int(roundf(max_bpm))]
+	_set_result_score(0)
+	_success_value_label.text = str(correct_count)
+	_miss_value_label.text = str(miss_count)
+	_max_combo_value_label.text = str(max_combo)
+	_max_bpm_value_label.text = str(roundi(max_bpm))
 
 
 func hide_all() -> void:
@@ -135,7 +133,7 @@ func _build_title_screen() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_title_root.add_child(center)
 
-	var card := _make_big_card(Color(1.0, 0.99, 0.97, 0.98), Color(1.0, 0.56, 0.72), Vector2(780.0, 610.0))
+	var card := _make_big_card(Color(1.0, 0.99, 0.97, 0.98), Color(1.0, 0.56, 0.72), Vector2(780.0, 540.0))
 	center.add_child(card)
 
 	var vbox := VBoxContainer.new()
@@ -143,13 +141,7 @@ func _build_title_screen() -> void:
 	vbox.add_theme_constant_override("separation", 12)
 	card.add_child(vbox)
 
-	var title := _make_label("ひよこ仕分け FACTORY ♪", 42, Color(0.95, 0.36, 0.56))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-
-	var subtitle := _make_label("右長押しでテンポ加速！オスメス見分けてゴキゲン仕分けスコアアタック", 16, OUTLINE_COLOR)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(subtitle)
+	_add_centered_label(vbox, "ひよこ仕分け FACTORY ♪", 42, Color(0.95, 0.36, 0.56))
 
 	# プレビューひよこ2体（オス vs メス）
 	var compare_hbox := HBoxContainer.new()
@@ -157,8 +149,8 @@ func _build_title_screen() -> void:
 	compare_hbox.add_theme_constant_override("separation", 24)
 	vbox.add_child(compare_hbox)
 
-	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.MALE, "♂ オス  [↑ / W]", "・赤いトサカ\n・ツンツン尻尾\n・オレンジ羽先", Color(0.24, 0.62, 0.90), Color(0.92, 0.97, 1.0)))
-	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.FEMALE, "♀ メス  [↓ / S]", "・まるい頭\n・もふ丸尻尾\n・白ハート羽", Color(0.92, 0.34, 0.58), Color(1.0, 0.93, 0.96)))
+	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.MALE, "♂ オス  [↑ / W]", "・赤いトサカ\n・ツンツンしっぽ\n・オレンジの羽", Color(0.24, 0.62, 0.90), Color(0.92, 0.97, 1.0)))
+	compare_hbox.add_child(_make_preview_card(ChickProfile.Sex.FEMALE, "♀ メス  [↓ / S]", "・まるい頭\n・ふわふわしっぽ\n・ハートの羽", Color(0.92, 0.34, 0.58), Color(1.0, 0.93, 0.96)))
 
 	# モード切替（むずかしい / かんたん）
 	var mode_hbox := HBoxContainer.new()
@@ -174,14 +166,9 @@ func _build_title_screen() -> void:
 	_easy_mode_btn.pressed.connect(func() -> void: set_easy_selected(true))
 	mode_hbox.add_child(_easy_mode_btn)
 
-	_mode_desc_label = _make_label("", 15, Color(0.45, 0.30, 0.38))
-	_mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_mode_desc_label)
 	_refresh_mode_buttons()
 
-	var controls := _make_label("操作：[→ / D 長押し] 加速（離すと速度キープ）  [↑/W] オス  [↓/S] メス  [T] オート（開発用）", 15, OUTLINE_COLOR)
-	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(controls)
+	_add_centered_label(vbox, "[→ / D] を押している間はベルトが加速！", 15, OUTLINE_COLOR)
 
 	var btn_wrap := CenterContainer.new()
 	vbox.add_child(btn_wrap)
@@ -209,25 +196,20 @@ func _build_result_screen() -> void:
 	vbox.add_theme_constant_override("separation", 14)
 	card.add_child(vbox)
 
-	_finish_label = _make_label("しゅうりょう！おつかれさまぴよ♪", 28, Color(0.95, 0.45, 0.24))
-	_finish_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_finish_label)
+	_result_mode_label = _add_centered_label(vbox, "", RESULT_MODE_FONT_SIZE, RESULT_MODE_COLOR)
 
-	_rank_label = _make_label("ランク A", 26, Color(0.88, 0.30, 0.56))
-	_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_rank_label)
+	_rank_label = _add_centered_label(vbox, "", 26, Color(0.88, 0.30, 0.56))
 
-	_result_score_label = _make_label("0 pt", 54, OUTLINE_COLOR)
-	_result_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_result_score_label)
+	_result_score_label = _add_centered_label(vbox, "", 54, OUTLINE_COLOR)
 
-	_shipment_label = _make_label("出荷査定額：¥0 相当", 20, Color(0.26, 0.62, 0.54))
-	_shipment_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_shipment_label)
+	var stats_hbox := HBoxContainer.new()
+	stats_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(stats_hbox)
 
-	_stats_label = _make_label("", 17, OUTLINE_COLOR)
-	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_stats_label)
+	_success_value_label = _add_result_stat(stats_hbox, "SUCCESS")
+	_miss_value_label = _add_result_stat(stats_hbox, "MISS")
+	_max_combo_value_label = _add_result_stat(stats_hbox, "MAX COMBO")
+	_max_bpm_value_label = _add_result_stat(stats_hbox, "MAX BPM")
 
 	var btn_hbox := HBoxContainer.new()
 	btn_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -245,16 +227,30 @@ func _build_result_screen() -> void:
 	btn_hbox.add_child(title_btn)
 
 
+## 項目名と数値を縦に並べた成績欄を追加し、数値のラベルを返す
+func _add_result_stat(parent: HBoxContainer, caption: String) -> Label:
+	var stat_vbox := VBoxContainer.new()
+	stat_vbox.custom_minimum_size.x = STAT_MIN_WIDTH
+	parent.add_child(stat_vbox)
+
+	_add_centered_label(stat_vbox, caption, STAT_CAPTION_FONT_SIZE, STAT_CAPTION_COLOR)
+
+	return _add_centered_label(stat_vbox, "", STAT_VALUE_FONT_SIZE, OUTLINE_COLOR)
+
+
+func _set_result_score(score: int) -> void:
+	# 3桁ごとにカンマを入れる
+	var digits: String = str(score)
+	for i: int in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(i, ",")
+	_result_score_label.text = "%s pt" % digits
+
+
 func _refresh_mode_buttons() -> void:
 	if _normal_mode_btn == null or _easy_mode_btn == null:
 		return
-	_apply_mode_button_style(_normal_mode_btn, not _easy_selected, Color(1.0, 0.54, 0.36))
-	_apply_mode_button_style(_easy_mode_btn, _easy_selected, Color(0.28, 0.76, 0.68))
-	if _mode_desc_label != null:
-		if _easy_selected:
-			_mode_desc_label.text = "★ かんたん：装飾なし・加速とミス減速が半分（フィーバーをすぐ体感！）"
-		else:
-			_mode_desc_label.text = "★ むずかしい：時間経過で帽子＆アクセが増える（必ず1特徴以上は見えます）"
+	_apply_mode_button_style(_normal_mode_btn, not _easy_selected, NORMAL_MODE_COLOR)
+	_apply_mode_button_style(_easy_mode_btn, _easy_selected, EASY_MODE_COLOR)
 
 
 func _make_mode_button(text: String) -> Button:
@@ -350,6 +346,13 @@ func _make_action_button(text: String, bg_col: Color) -> Button:
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
 	return btn
+
+
+func _add_centered_label(parent: Container, text: String, font_size: int, color: Color) -> Label:
+	var lbl := _make_label(text, font_size, color)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(lbl)
+	return lbl
 
 
 func _make_label(text: String, font_size: int, color: Color) -> Label:
