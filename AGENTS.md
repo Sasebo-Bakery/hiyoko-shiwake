@@ -52,6 +52,7 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `systems/conveyor/conveyor_system.gd` | `ConveyorSystem` | ベルト加減速、ビート座標 (`_belt_beat_pos`)、ひよこ隊列、判定枠・上下シュート描画 |
 | `systems/rhythm_audio/synth_sound_bank.gd` | `SynthSoundBank` | ミス効果音のプロシージャル `AudioStreamWAV` 生成（後で実音源へ差し替え前提） |
 | `systems/rhythm_audio/rhythm_audio_system.gd` | `RhythmAudioSystem` | ベルト拍に同期した BGM ループ再生（タイムストレッチ・フィーバーレイヤー重ね）、コンボ段階別の鳴き声再生、全体の音量設定 |
+| `systems/save/best_score_store.gd` | `BestScoreStore` | 最高スコアの読み書き（`user://best_score.cfg`）。失敗してもゲームの進行を妨げない |
 | `assets/audio/hiyoko_shiwake_bgm.ogg` | — | 通常 BGM 音源（Ogg Vorbis、98 BPM・カノン進行 8 小節ちょうどに切り詰め、インポート設定 `loop=true`） |
 | `assets/audio/hiyoko_shiwake_bgm_fever.ogg` | — | フィーバー中に重ねるドラム＋バックシンセのレイヤー（テンポ・長さ・頭出しは通常 BGM と同一） |
 | `assets/audio/chirps/{male,female}_N.wav` | — | オス／メスの仕分け鳴き声（コンボ段階 N ごとの音程） |
@@ -62,9 +63,9 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `ui/key_arrow.gd` | `KeyArrow` | 仕分け・加速キーを表す矢印（HUD・開始ダイアログで共用） |
 | `ui/symbol_badge.gd` | `SymbolBadge` | `♂` / `♀` の丸いバッジ（HUD・ダイアログで共用） |
 | `ui/modal_dialog.gd` | `ModalDialog` | 開始・リザルト共用のダイアログ（暗幕・白いカード・見出し・決定ボタン・開閉のフェード）。表示中は背後の HUD へのマウス入力を遮る |
-| `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（オス・メスの見本と操作／ランク・スコア・成績・即リトライ）、カウントダウン、画面の切り替え |
+| `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（オス・メスの見本と操作／ランク・スコア・最高スコア・成績・即リトライ）、カウントダウン、画面の切り替え |
 | `addons/font_license_export/` | — | 書き出し時に `assets/fonts/FONT_LICENSES.txt` を出力先へコピーするエディタプラグイン（ゲームには含めない） |
-| `main/main.gd` | `Main` | ルート調停（セッション状態、拍に合わせたカウントダウンの進行、スコア集計、コンボ/フィーバー管理、ヒットストップ、画面振動） |
+| `main/main.gd` | `Main` | ルート調停（セッション状態、拍に合わせたカウントダウンの進行、スコア集計、最高スコアの更新、コンボ/フィーバー管理、ヒットストップ、画面振動） |
 
 ### ノード間通信（Call Down, Signal Up）
 
@@ -161,5 +162,5 @@ Main (Orchestrator)
 
 - ビジュアルはすべてコード描画（`_draw()`）、ミス効果音はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
 - BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
-- ハイスコア永続保存（`SaveManager`）、音量の保存と BGM／効果音別の音量設定、キーコンフィグ UI、ゲームパッド対応、開始ダイアログ／リザルト専用 BGM は未実装。
+- 音量の保存と BGM／効果音別の音量設定、キーコンフィグ UI、ゲームパッド対応、開始ダイアログ／リザルト専用 BGM は未実装。
 - オートモード（プレイ中の `T` キー。画面に ON/OFF は表示されない）は開発用の機能で、最終的に削除する。

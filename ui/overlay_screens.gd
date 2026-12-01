@@ -22,6 +22,12 @@ const RANK_FONT_SIZE: int = 104
 const RANK_TRIM_TOP: int = 22
 const RANK_TRIM_BOTTOM: int = 30
 const RESULT_SCORE_FONT_SIZE: int = 54
+const SCORE_FORMAT: String = "%s pt"
+const BEST_FORMAT: String = "BEST %s"
+const NEW_RECORD_TEXT: String = "NEW RECORD!"
+const BEST_FONT_SIZE: int = 26
+## スコアと最高スコアをまとまりに見せるため、フォントの上下の余白ぶんを詰める
+const SCORE_SEPARATION: int = -12
 const PREVIEW_PULSE_INTERVAL_SEC: float = 0.52
 const PREVIEW_PULSE_STRENGTH: float = 0.8
 ## 見本と Speed Up を操作説明のまとまりに見せるため、START との間隔より狭くする
@@ -39,7 +45,8 @@ const COUNTDOWN_OUTLINE_SIZE: int = 32
 const COUNTDOWN_COLOR: Color = Color(1.0, 0.80, 0.22)
 const COUNTDOWN_POP_SCALE: float = 1.4
 const COUNTDOWN_POP_SEC: float = 0.2
-## 成績と RETRY ボタンの間に足す余白
+## 成績の上（最高スコアとの間）と下（RETRY ボタンとの間）に足す余白
+const STATS_MARGIN_TOP: int = 12
 const STATS_MARGIN_BOTTOM: int = 16
 const STAT_MIN_WIDTH: float = 150.0
 const STAT_CAPTION_FONT_SIZE: int = 18
@@ -52,6 +59,7 @@ var _countdown_tween: Tween
 
 var _rank_label: Label
 var _result_score_label: Label
+var _best_label: Label
 var _success_value_label: Label
 var _miss_value_label: Label
 var _max_combo_value_label: Label
@@ -109,7 +117,9 @@ func show_result(
 	miss_count: int,
 	max_combo: int,
 	max_bpm: float,
-	rank_index: int
+	rank_index: int,
+	best_score: int,
+	is_new_record: bool
 ) -> void:
 	_show_only(_result_dialog)
 
@@ -118,6 +128,8 @@ func show_result(
 
 	_rank_label.text = "RANK %s" % RANK_NAMES[rank_index]
 	_set_result_score(0)
+	_best_label.text = NEW_RECORD_TEXT if is_new_record else BEST_FORMAT % _format_score(best_score)
+	_best_label.visible = best_score > 0
 	_success_value_label.text = str(correct_count)
 	_miss_value_label.text = str(miss_count)
 	_max_combo_value_label.text = str(max_combo)
@@ -179,11 +191,15 @@ func _build_result_screen() -> void:
 	_result_dialog = _add_dialog(_rank_label, RETRY_BUTTON_TEXT, RESULT_DIALOG_WIDTH)
 	var vbox: VBoxContainer = _result_dialog.get_content()
 
-	_result_score_label = _add_centered_label(vbox, "", RESULT_SCORE_FONT_SIZE, UiParts.OUTLINE_COLOR, UiParts.NUMBER_FONT)
+	var score_column := UiParts.make_column(SCORE_SEPARATION)
+	vbox.add_child(score_column)
+	_result_score_label = _add_centered_label(score_column, "", RESULT_SCORE_FONT_SIZE, UiParts.OUTLINE_COLOR, UiParts.NUMBER_FONT)
+	_best_label = _add_centered_label(score_column, "", BEST_FONT_SIZE, UiParts.SUB_TEXT_COLOR, UiParts.NUMBER_FONT)
 
 	var stats_hbox := HBoxContainer.new()
 	stats_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	var stats_margin := MarginContainer.new()
+	stats_margin.add_theme_constant_override("margin_top", STATS_MARGIN_TOP)
 	stats_margin.add_theme_constant_override("margin_bottom", STATS_MARGIN_BOTTOM)
 	stats_margin.add_child(stats_hbox)
 	vbox.add_child(stats_margin)
@@ -213,11 +229,15 @@ func _add_result_stat(parent: HBoxContainer, caption: String) -> Label:
 
 
 func _set_result_score(score: int) -> void:
+	_result_score_label.text = _format_score(score)
+
+
+func _format_score(score: int) -> String:
 	# 3桁ごとにカンマを入れる
 	var digits: String = str(score)
 	for i: int in range(digits.length() - 3, 0, -3):
 		digits = digits.insert(i, ",")
-	_result_score_label.text = "%s pt" % digits
+	return SCORE_FORMAT % digits
 
 
 ## ひよこ・性別バッジ・操作キーをまとめた見本
