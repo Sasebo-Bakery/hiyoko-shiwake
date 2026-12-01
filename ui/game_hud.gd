@@ -6,7 +6,8 @@ extends Control
 signal volume_changed(volume: float)
 
 ## 速さに関わる表示（加速の矢印と流れる「＞」・BPM の文字とゲージ）で共用する色
-const SPEED_COLOR: Color = Color(0.16, 0.58, 0.54)
+## 背景のティールにも白いパネルにも埋もれないよう、必ず濃い縁取りと組み合わせる
+const SPEED_COLOR: Color = Color(0.72, 0.90, 0.20)
 const ACCEL_TEXT: String = "Speed Up"
 const ACCEL_KEY: String = "→"
 const GRAYSCALE_SHADER: Shader = preload("res://ui/grayscale.gdshader")
@@ -30,11 +31,11 @@ const SCORE_PANEL_SIZE: Vector2 = Vector2(350.0, 140.0)
 const SCORE_PANEL_SEPARATION: int = 4
 const SCORE_CAPTION_FONT_SIZE: int = 14
 const SCORE_FONT_SIZE: int = 28
-const COMBO_FONT_SIZE: int = 26
-const COMBO_OUTLINE_SIZE: int = 8
+## 同じ段に並ぶ BPM とコンボで共用する、文字と縁取りの大きさ
+const SPEED_ROW_FONT_SIZE: int = 26
+const SPEED_ROW_OUTLINE_SIZE: int = 8
 ## 仕分けキー・速さの色と被らない色
 const COMBO_COLOR: Color = Color(1.0, 0.56, 0.18)
-const BPM_FONT_SIZE: int = 20
 const VOLUME_STEP: float = 0.05
 const VOLUME_SLIDER_WIDTH: float = 140.0
 const VOLUME_BAR_HEIGHT: float = 8.0
@@ -43,6 +44,7 @@ const SPEAKER_ICON_SIZE: Vector2 = Vector2(24.0, 20.0)
 const SPEAKER_LINE_WIDTH: float = 2.5
 const BAR_BG_COLOR: Color = Color(0.92, 0.88, 0.86)
 const BPM_BAR_HEIGHT: float = 14.0
+const BPM_BAR_BORDER_WIDTH: int = 2
 const ACCEL_FONT_SIZE: int = 44
 const ACCEL_ARROW_SIZE: float = 48.0
 const ACCEL_ROW_SEPARATION: int = 14
@@ -182,18 +184,19 @@ func _build_ui() -> void:
 	var speed_row := HBoxContainer.new()
 	right_vbox.add_child(speed_row)
 
-	_bpm_label = UiParts.make_label("BPM", BPM_FONT_SIZE, SPEED_COLOR, UiParts.POP_FONT)
+	_bpm_label = UiParts.make_label("BPM", SPEED_ROW_FONT_SIZE, SPEED_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_bpm_label, SPEED_ROW_OUTLINE_SIZE)
 	speed_row.add_child(_bpm_label)
 
 	# コンテナは並べ直すときに子の拡大率を 1 に戻すため、コンボは間に枠を挟んで拡大する
 	var combo_holder := Control.new()
 	combo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	combo_holder.custom_minimum_size.y = UiParts.POP_FONT.get_height(COMBO_FONT_SIZE)
+	combo_holder.custom_minimum_size.y = UiParts.POP_FONT.get_height(SPEED_ROW_FONT_SIZE)
 	combo_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speed_row.add_child(combo_holder)
 
-	_combo_label = UiParts.make_label("", COMBO_FONT_SIZE, COMBO_COLOR, UiParts.POP_FONT)
-	UiParts.add_outline(_combo_label, COMBO_OUTLINE_SIZE)
+	_combo_label = UiParts.make_label("", SPEED_ROW_FONT_SIZE, COMBO_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_combo_label, SPEED_ROW_OUTLINE_SIZE)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_combo_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# 拡大してもパネルからはみ出さないよう、右端を基準にする
@@ -205,8 +208,8 @@ func _build_ui() -> void:
 	_bpm_bar.max_value = 100.0
 	_bpm_bar.show_percentage = false
 	_bpm_bar.custom_minimum_size = Vector2(0.0, BPM_BAR_HEIGHT)
-	_bpm_bar.add_theme_stylebox_override("background", _make_bar_style(BAR_BG_COLOR, BPM_BAR_HEIGHT))
-	_bpm_bar.add_theme_stylebox_override("fill", _make_bar_style(SPEED_COLOR, BPM_BAR_HEIGHT))
+	_bpm_bar.add_theme_stylebox_override("background", _make_bpm_bar_style(BAR_BG_COLOR))
+	_bpm_bar.add_theme_stylebox_override("fill", _make_bpm_bar_style(SPEED_COLOR))
 	right_vbox.add_child(_bpm_bar)
 
 	# --- 4. 上のシュートの左：加速表示 ---
@@ -278,6 +281,14 @@ func _make_bar_style(color: Color, height: float) -> StyleBoxFlat:
 	var style := UiParts.make_flat_style(color, roundi(height * 0.5))
 	style.content_margin_top = height * 0.5
 	style.content_margin_bottom = height * 0.5
+	return style
+
+
+## 濃い縁取り付きの、BPM ゲージの見た目
+func _make_bpm_bar_style(color: Color) -> StyleBoxFlat:
+	var style := _make_bar_style(color, BPM_BAR_HEIGHT)
+	style.border_color = UiParts.OUTLINE_COLOR
+	style.set_border_width_all(BPM_BAR_BORDER_WIDTH)
 	return style
 
 

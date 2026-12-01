@@ -11,10 +11,7 @@ const CONVEYOR_FRAME_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyo
 const CONVEYOR_BELT_SURFACE_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_surface.png")
 const CONVEYOR_BELT_PATTERN_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_pattern.png")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
-const VIEW_WIDTH: float = 1280.0
-const VIEW_HEIGHT: float = 720.0
 const LOOKAHEAD_BEATS: int = 6
-const BELT_HEIGHT: float = 54.0
 ## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
 const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
 ## 1024x576 で書き出されたコンベアー画像を等倍維持で配置するスケールとオフセット
@@ -56,7 +53,6 @@ var _gate_flash_color: Color = Color.WHITE
 var _gate_flash_alpha: float = 0.0
 var _top_chute_bounce: float = 0.0
 var _bottom_chute_bounce: float = 0.0
-var _bg_beat_pulse: float = 0.0
 
 
 func _ready() -> void:
@@ -147,7 +143,6 @@ func start_session(p_config: GameConfig) -> void:
 	_gate_flash_alpha = 0.0
 	_top_chute_bounce = 0.0
 	_bottom_chute_bounce = 0.0
-	_bg_beat_pulse = 0.0
 
 	_update_belt_pattern_scroll()
 	_ensure_upcoming_chicks()
@@ -170,9 +165,7 @@ func set_advancing(advancing: bool) -> void:
 
 
 func set_fever(fever: bool) -> void:
-	if _is_fever != fever:
-		_is_fever = fever
-		queue_redraw()
+	_is_fever = fever
 
 
 func set_session_elapsed(sec: float) -> void:
@@ -254,7 +247,6 @@ func _process(delta: float) -> void:
 	_gate_flash_alpha = maxf(0.0, _gate_flash_alpha - delta * 4.0)
 	_top_chute_bounce = maxf(0.0, _top_chute_bounce - delta * 4.8)
 	_bottom_chute_bounce = maxf(0.0, _bottom_chute_bounce - delta * 4.8)
-	_bg_beat_pulse = maxf(0.0, _bg_beat_pulse - delta * 4.5)
 
 	if not _is_running_session:
 		queue_redraw()
@@ -296,7 +288,6 @@ func _set_current_bpm(bpm: float) -> void:
 
 func _on_beat() -> void:
 	_gate_pulse = 1.0
-	_bg_beat_pulse = 1.0
 	for chick: Chick in _active_chicks:
 		chick.pulse_beat(lerpf(0.75, 1.25, _heat_ratio))
 
@@ -366,47 +357,6 @@ func _draw() -> void:
 	if config == null:
 		return
 
-	_draw_background()
-	# 脚が下のシュートや矢印に重ならないよう、先に描いて後ろに回す
-	_draw_conveyor_legs()
-	_draw_chutes()
-
-
-func _draw_background() -> void:
-	# 画面サイズ拡張(expand)でも端が途切れないよう大きめに背景を描画
-	var bg_rect := Rect2(-400.0, -300.0, VIEW_WIDTH + 800.0, VIEW_HEIGHT + 600.0)
-	var base_bg: Color = Color(1.0, 0.94, 0.96) if _is_fever else Color(1.0, 0.96, 0.92)
-	draw_rect(bg_rect, base_bg, true)
-
-	# パステルストライプ壁紙（ビートでほんのり明るくなる）
-	var stripe_col: Color = Color(1.0, 0.86, 0.93, 0.45 + _bg_beat_pulse * 0.15) if _is_fever else Color(0.99, 0.91, 0.86, 0.55)
-	var stripe_w: float = 56.0
-	var x: float = -360.0
-	while x < VIEW_WIDTH + 400.0:
-		draw_rect(Rect2(x, -300.0, stripe_w * 0.5, VIEW_HEIGHT + 600.0), stripe_col, true)
-		x += stripe_w
-
-	# フィーバー時の背景イコライザー風パステルバー＆星
-	if _is_fever:
-		var bar_count: int = 16
-		var bar_w: float = VIEW_WIDTH / float(bar_count)
-		for i: int in range(bar_count):
-			var wave: float = 0.5 + 0.5 * sin(_belt_beat_pos * 2.5 + float(i) * 0.7)
-			var h: float = 40.0 + (75.0 + _bg_beat_pulse * 45.0) * wave
-			var col := Color.from_hsv(fposmod(float(i) / float(bar_count) + _belt_beat_pos * 0.08, 1.0), 0.34, 1.0, 0.35)
-			draw_rect(Rect2(float(i) * bar_w + 6.0, VIEW_HEIGHT - h, bar_w - 12.0, h), col, true)
-
-	# 加速時のスピードライン（背景控えめ＆疾走感）
-	if _heat_ratio > 0.25:
-		var line_alpha: float = (_heat_ratio - 0.25) * 0.45
-		var line_col := Color(1.0, 0.72, 0.82, line_alpha) if _is_fever else Color(0.55, 0.84, 0.82, line_alpha)
-		for i: int in range(8):
-			var ly: float = 90.0 + float(i) * 78.0
-			var lx: float = fposmod(float(i) * 213.0 + _belt_beat_pos * 340.0, VIEW_WIDTH + 300.0) - 180.0
-			draw_line(Vector2(lx, ly), Vector2(lx + 110.0 + _heat_ratio * 90.0, ly), line_col, 3.0, true)
-
-
-func _draw_chutes() -> void:
 	var jx: float = config.judge_zone_x
 	var cy: float = config.conveyor_y
 
@@ -420,12 +370,6 @@ func _draw_chutes() -> void:
 	var bot_center := Vector2(jx, cy + 215.0)
 	_draw_chute_box(bot_center, Vector2(210.0, 88.0) * bot_scale, Color(1.0, 0.74, 0.85), Color(0.95, 0.44, 0.66), false)
 
-	# ゲートから上下シュートへの可愛い点線ガイド矢印
-	var up_arrow_col := Color(0.32, 0.68, 0.92, 0.45 + _top_chute_bounce * 0.45)
-	var down_arrow_col := Color(0.95, 0.44, 0.66, 0.45 + _bottom_chute_bounce * 0.45)
-	_draw_chevron_arrow(Vector2(jx, cy - 148.0), -1.0, up_arrow_col)
-	_draw_chevron_arrow(Vector2(jx, cy + 124.0), 1.0, down_arrow_col)
-
 
 func _draw_chute_box(center: Vector2, size: Vector2, fill_col: Color, accent_col: Color, is_top: bool) -> void:
 	var rect := Rect2(center - size * 0.5, size)
@@ -438,24 +382,6 @@ func _draw_chute_box(center: Vector2, size: Vector2, fill_col: Color, accent_col
 	var rim_rect := Rect2(rect.position.x - 10.0, rim_y, rect.size.x + 20.0, rim_h)
 	draw_rect(rim_rect, accent_col, true)
 	draw_rect(rim_rect, OUTLINE_COLOR, false, 3.5)
-
-
-func _draw_chevron_arrow(pos: Vector2, dir_y: float, col: Color) -> void:
-	var pts := PackedVector2Array([
-		pos + Vector2(-22.0, -8.0 * dir_y),
-		pos + Vector2(0.0, 12.0 * dir_y),
-		pos + Vector2(22.0, -8.0 * dir_y),
-	])
-	draw_polyline(pts, col, 6.0, true)
-
-
-func _draw_conveyor_legs() -> void:
-	var cy: float = config.conveyor_y
-	var leg_col: Color = Color(0.74, 0.66, 0.68)
-	for lx: float in [150.0, 480.0, 810.0]:
-		var leg_rect := Rect2(lx - 14.0, cy + BELT_HEIGHT * 0.5, 28.0, VIEW_HEIGHT - cy)
-		draw_rect(leg_rect, leg_col, true)
-		draw_rect(leg_rect, OUTLINE_COLOR, false, 3.5)
 
 
 func _on_judge_gate_draw() -> void:

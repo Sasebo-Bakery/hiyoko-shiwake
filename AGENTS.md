@@ -13,7 +13,7 @@
   1. **加速のリスク＆リターン**: `→/D` 長押しでコンベアーと BGM が加速（上限なし）して高得点＆爽快感が増すが判断がシビアになる。離すと速度を維持し、減速はミス時のみ。押しっぱなしでは捌けない速さになるため、離すタイミングと再加速が戦略になる。
   2. **ビート完全同期とゴキゲンな鳴き声**: コンベアー進行がそのまま音楽の拍を刻み、正確な仕分け鳴き声が BGM の調に溶け込みながらコンボで駆け上がる気持ちよさ。
   3. **かわいさ × 公平な視覚パズル**: 3 部位の特徴（頭・尻尾・羽）のうち装飾で隠れるのは最大 2 部位までとし、**常に最低 1 部位は視認可能（`ChickProfile.is_fair() == true`）** を厳守する。
-  4. **視認性・手応え・即リトライ**: パステル背景でも埋もれない濃い縁取り（`OUTLINE_COLOR`）、色だけでなくシルエット差による判別性、1 フレーム反応・微ヒットストップ・短いリトライ導線。
+  4. **視認性・手応え・即リトライ**: 背景に埋もれない濃い縁取り（`OUTLINE_COLOR`）、色だけでなくシルエット差による判別性、1 フレーム反応・微ヒットストップ・短いリトライ導線。
 
 ---
 
@@ -58,6 +58,7 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `assets/audio/chirps/{male,female}_N.wav` | — | 仕分け時の鳴き声（`male` は上、`female` は下へ仕分けるひよこ。コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪の描画（ヒットストップ中も動く） |
+| `effects/stage_background.gd` | `StageBackground` | 背景の描画（横帯の地、ベルトの拍に合わせて 3 層で流れる模様、フィーバー中のイコライザーと跳ねる動き） |
 | `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（2 種類のひよこの見本と仕分けキー、加速表示、タイマー、スコア、コンボ、BPM ゲージ、音量バー） |
 | `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する色・役割別のフォントと、小さな部品（ラベル・文字の縁取り・縦並び・中央揃えの横並び・単色の角丸）の作成関数 |
 | `ui/key_arrow.gd` | `KeyArrow` | 仕分け・加速キーを表す矢印（HUD・開始ダイアログで共用） |
@@ -73,6 +74,7 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 
 ```text
 Main (Orchestrator)
+ ├── calls down ──▶ StageBackground
  ├── calls down ──▶ ConveyorSystem ──signals──▶ chick_missed / speed_updated
  ├── calls down ──▶ RhythmAudioSystem
  ├── calls down ──▶ PopEffectLayer

@@ -13,6 +13,7 @@ enum SessionState {
 @export var config: GameConfig = preload("res://data/default_game_config.tres")
 
 @onready var _stage_root: Node2D = %StageRoot
+@onready var _background: StageBackground = %StageBackground
 @onready var _conveyor: ConveyorSystem = %ConveyorSystem
 @onready var _effects: PopEffectLayer = %PopEffectLayer
 @onready var _audio: RhythmAudioSystem = %RhythmAudioSystem
@@ -210,6 +211,7 @@ func _break_combo() -> void:
 
 func _set_fever(fever: bool) -> void:
 	_is_fever = fever
+	_background.set_fever(fever)
 	_conveyor.set_fever(fever)
 	_audio.set_fever(fever)
 
@@ -244,5 +246,6 @@ func _on_speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool
 	_max_bpm = maxf(_max_bpm, current_bpm)
 	# コンベアー更新直後の拍位置で同期する（Main._process はコンベアーより先に走り1フレーム古いため）
 	var belt_beat_pos: float = _conveyor.get_belt_beat_pos()
+	_background.sync_belt(belt_beat_pos, config.beat_spacing_px, heat_ratio)
 	_hud.update_speed(current_bpm, heat_ratio, is_advancing, belt_beat_pos)
 	_audio.sync_bgm(belt_beat_pos, current_bpm)
