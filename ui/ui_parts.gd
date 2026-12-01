@@ -9,7 +9,7 @@ const SUB_TEXT_COLOR: Color = Color(0.55, 0.38, 0.45)
 const TEXT_FONT: Font = preload("res://assets/fonts/MPLUSRounded1c-ExtraBold-subset.ttf")
 ## 見出し・カウントダウン・コンボ・BPM・成績
 const POP_FONT: Font = preload("res://assets/fonts/pop_font.tres")
-## タイマー・スコア・決定ボタン
+## タイマー・スコア・最高スコア・決定ボタン
 const NUMBER_FONT: Font = preload("res://assets/fonts/number_font.tres")
 ## RANK・Speed Up（フォント自体に色があるため、文字色は白を指定する）
 const COLOR_FONT: Font = preload("res://assets/fonts/Honk-Regular-subset.ttf")

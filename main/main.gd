@@ -24,6 +24,7 @@ var _countdown_beats: int = 0
 var _remaining_sec: float = 0.0
 var _elapsed_sec: float = 0.0
 var _score: int = 0
+var _best_score: int = 0
 var _combo: int = 0
 var _max_combo: int = 0
 var _correct_count: int = 0
@@ -44,6 +45,7 @@ func _ready() -> void:
 	if config == null:
 		config = GameConfig.new()
 	_conveyor.config = config
+	_best_score = BestScoreStore.load_score()
 
 	_conveyor.chick_missed.connect(_on_chick_missed)
 	_conveyor.speed_updated.connect(_on_speed_updated)
@@ -153,13 +155,21 @@ func _finish_game() -> void:
 	_conveyor.stop_session()
 	_audio.stop_bgm()
 	_hud.visible = false
+
+	var is_new_record: bool = _score > _best_score
+	if is_new_record:
+		_best_score = _score
+		BestScoreStore.save_score(_best_score)
+
 	_overlays.show_result(
 		_score,
 		_correct_count,
 		_miss_count,
 		_max_combo,
 		_max_bpm,
-		config.get_rank_index(_score)
+		config.get_rank_index(_score),
+		_best_score,
+		is_new_record
 	)
 
 
