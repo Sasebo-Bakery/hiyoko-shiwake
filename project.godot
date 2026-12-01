@@ -37,9 +37,9 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
-[gui]
+[editor_plugins]
 
-theme/custom="res://assets/kawaii_theme.tres"
+enabled=PackedStringArray("res://addons/font_license_export/plugin.cfg")
 
 [input]
 

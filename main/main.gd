@@ -213,7 +213,6 @@ func _break_combo() -> void:
 func _set_fever(fever: bool) -> void:
 	_is_fever = fever
 	_conveyor.set_fever(fever)
-	_hud.set_fever(fever)
 	_audio.set_fever(fever)
 
 

@@ -26,8 +26,15 @@
   2. `F5` キー（メインシーン: `res://main/main.tscn`）で実行
 - **Web ビルド（itch.io 公開）**:
   1. エクスポートテンプレート（Web Single-Threaded）を導入する
-  2. `mkdir -p build/web` で出力先を作り、`godot --headless --path . --export-release "Web" build/web/index.html` で書き出す
-  3. `build/web/` の中身を zip にして itch.io にアップロードし、「This file will be played in the browser」にチェック、画面サイズを `1280 x 720` に設定する
+  2. `mkdir -p build/web` で出力先を作り、次のコマンドで書き出す（Git Bash などで実行する）
+
+     ```bash
+     godot --headless --path . --export-release "Web" build/web/index.html &&
+       git diff --no-index --exit-code assets/fonts/FONT_LICENSES.txt build/web/FONT_LICENSES.txt
+     ```
+
+  3. コマンドが失敗したら公開しない（Godot はライセンス一覧のコピーに失敗しても正常終了するため、`git diff` で一覧の有無と内容を確認している）。`FONT_LICENSES.txt` は**配布物から外さない**
+  4. `build/web/` の中身を zip にして itch.io にアップロードし、「This file will be played in the browser」にチェック、画面サイズを `1280 x 720` に設定する
 
 ---
 
@@ -49,8 +56,11 @@
 
 ```text
 res://
-├── assets/                 # テーマ・フォント (SystemFont)
-│   └── audio/              # BGM 音源（通常／フィーバー）
+├── addons/
+│   └── font_license_export/ # 書き出し時にフォントのライセンス一覧を出力先へコピーするプラグイン
+├── assets/                 # 音源・画像・フォント
+│   ├── audio/              # BGM 音源（通常／フィーバー）
+│   └── fonts/              # 同梱フォントとライセンス一覧 (FONT_LICENSES.txt)
 ├── data/                   # カスタム Resource (GameConfig, ChickProfile) とゲーム設定 (.tres)
 ├── docs/                   # ゲーム仕様書などの設計ドキュメント
 ├── effects/                # ポップエフェクト層（ヒットリング・紙吹雪）
@@ -67,6 +77,12 @@ res://
 ├── AGENTS.md               # 共同開発者＆AIエージェント向け開発ガイドライン
 └── project.godot
 ```
+
+---
+
+## フォントのライセンス
+
+同梱フォントは、M PLUS Rounded 1c・Honk・Dela Gothic One・Rammetto One が SIL Open Font License 1.1、Luckiest Guy が Apache License 2.0 です。著作権表示・改変内容・ライセンス全文は [FONT_LICENSES.txt](./assets/fonts/FONT_LICENSES.txt) を参照してください。
 
 ---
 

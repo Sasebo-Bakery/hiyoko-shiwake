@@ -30,9 +30,11 @@
   - `sort_female`: `Down`, `S`
   - `confirm`: `Enter`, テンキー `Enter`, `Space`（開始・リトライ。`Esc` はブラウザのフルスクリーン解除と重なるため割り当てない）
   - `restart`: `R`（カウントダウン中・プレイ中だけ、カウントダウンからやり直す）
-- **画面の文字**: 英語と記号（`♂` / `♀` 等）だけを使い、日本語は表示しない。オス・メスは `SymbolBadge` の丸い記号で表す。仕分けと加速の操作キーは `KeyCap` の絵で、矢印キーだけを表示する。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
-- **フォント**: `res://assets/kawaii_font.tres`（`SystemFont`）および `res://assets/kawaii_theme.tres` をプロジェクト標準テーマに設定済み。
-  - **注意**: `_draw()` で文字や記号を描画する際は、`ThemeDB.fallback_font` ではなく `preload("res://assets/kawaii_font.tres")` を使用すること。
+- **画面の文字**: 英語と記号（`♂` / `♀` 等）だけを使い、日本語は表示しない。オス・メスは `SymbolBadge` の丸い記号で表す。仕分けと加速の操作キーは `KeyArrow` の矢印（外枠なし）だけで表す。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
+- **フォント**: 同梱フォント（`assets/fonts/`）だけを使う。`SystemFont` は Web で使えないため使わない。Label の作成でも `_draw()` でも、`UiParts` の役割別の定数（`TEXT_FONT` / `POP_FONT` / `NUMBER_FONT` / `COLOR_FONT` / `SYMBOL_FONT`）を指定する。割り当ては `docs/game_design.md` を参照。
+  - 同梱フォントを使うテーマをプロジェクト設定の `theme/custom` に設定しない（フォントのインポートより先に読み込まれ、CI の初回インポートが失敗する）。
+  - ファイル名に `-subset` が付くフォントには、使う文字だけが入っている（M PLUS・Honk は ASCII、Dela Gothic One は `←↑→↓♂♀`）。ほかの文字を使うときは、元のフォントからサブセットを作り直す。文字の不足に PC でも気づけるよう、フォントのインポート設定は `allow_system_fallback=false` にする。
+  - **ライセンス**: Rammetto One は予約フォント名（RFN）があるため、サブセット化や形式変換などの改変をしない。Luckiest Guy も無改変で使う。上下位置の調整は `FontVariation` で行う。フォントを追加・変更・改変したら `assets/fonts/FONT_LICENSES.txt` も更新する（著作権・商標表示は配布元の原文どおり、`Source` はコミットを固定した URL、`Modifications` は改変内容、ライセンスは全文を書く）。フォント内の著作権・商標・ライセンス情報は、改変時も削除しない。このファイルは、書き出し時に `addons/font_license_export/` が出力先へコピーする。コピーに失敗しても Godot は正常終了するため、書き出しは README の確認付きコマンドで行う。
 
 ---
 
@@ -56,11 +58,12 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪の描画（ヒットストップ中も動く） |
 | `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本と仕分け・加速キー、タイマー、スコア、コンボ、BPM ゲージ、音量バー、上下のシュートの `♂` / `♀`） |
-| `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する輪郭線の色と、小さな部品（ラベル・中央揃えの横並び・単色の角丸・見本ひよこ）の作成関数 |
-| `ui/key_cap.gd` | `KeyCap` | 仕分け・加速キーの絵（HUD・開始ダイアログで共用） |
+| `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する色・役割別のフォントと、小さな部品（ラベル・文字の縁取り・縦並び・中央揃えの横並びと記号・単色の角丸・見本ひよこ）の作成関数 |
+| `ui/key_arrow.gd` | `KeyArrow` | 仕分け・加速キーを表す矢印（HUD・開始ダイアログで共用） |
 | `ui/symbol_badge.gd` | `SymbolBadge` | `♂` / `♀` の丸いバッジ（HUD・ダイアログで共用） |
 | `ui/modal_dialog.gd` | `ModalDialog` | 開始・リザルト共用のダイアログ（暗幕・白いカード・見出し・決定ボタン・開閉のフェード）。表示中は背後の HUD へのマウス入力を遮る |
 | `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（オス・メスの見本と操作／ランク・スコア・成績・即リトライ）、カウントダウン、画面の切り替え |
+| `addons/font_license_export/` | — | 書き出し時に `assets/fonts/FONT_LICENSES.txt` を出力先へコピーするエディタプラグイン（ゲームには含めない） |
 | `main/main.gd` | `Main` | ルート調停（セッション状態、拍に合わせたカウントダウンの進行、スコア集計、コンボ/フィーバー管理、ヒットストップ、画面振動） |
 
 ### ノード間通信（Call Down, Signal Up）
@@ -159,5 +162,4 @@ Main (Orchestrator)
 - ビジュアルはすべてコード描画（`_draw()`）、ミス効果音はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
 - BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
 - ハイスコア永続保存（`SaveManager`）、音量の保存と BGM／効果音別の音量設定、キーコンフィグ UI、ゲームパッド対応、開始ダイアログ／リザルト専用 BGM は未実装。
-- Web では `SystemFont` が使えないため、`♂` `♀` などの記号が表示されるかは要検証（フォントは今後検討）。
 - オートモード（プレイ中の `T` キー。画面に ON/OFF は表示されない）は開発用の機能で、最終的に削除する。
