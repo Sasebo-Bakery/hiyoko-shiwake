@@ -1,4 +1,4 @@
-# ひよこ仕分け FACTORY ♪ (`hiyoko-shiwake`)
+# Peep Peep Shift (`hiyoko-shiwake`)
 
 ベルトコンベアーに乗って流れてくるひよこのオス・メスを、リズムに乗って素早く正確に仕分ける **kawaii リズム鑑別スコアアタックゲーム**（Godot 4 プロトタイプ）です。
 
