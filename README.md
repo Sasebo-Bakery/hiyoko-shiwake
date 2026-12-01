@@ -65,7 +65,7 @@ res://
 │   └── fonts/              # 同梱フォントとライセンス一覧 (FONT_LICENSES.txt)
 ├── data/                   # カスタム Resource (GameConfig, ChickProfile) とゲーム設定 (.tres)
 ├── docs/                   # ゲーム仕様書などの設計ドキュメント
-├── effects/                # ポップエフェクト層（ヒットリング・紙吹雪）
+├── effects/                # 背景とポップエフェクト層（ヒットリング・紙吹雪）
 ├── entities/
 │   └── chick/              # ひよこエンティティ（描画・装飾・モーション）
 ├── main/                   # 全体を調停するルートシーン (main.tscn / main.gd)

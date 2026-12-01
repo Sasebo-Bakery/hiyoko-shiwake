@@ -1,7 +1,7 @@
 class_name PopEffectLayer
 extends Node2D
 ## ヒットマーク・紙吹雪をまとめる軽量エフェクトレイヤー
-## 桜井流エフェクト原則（明るい背景でも映える濃い縁取り＋短寿命でメリハリ）を実装。
+## 桜井流エフェクト原則（背景に埋もれない濃い縁取り＋短寿命でメリハリ）を実装。
 
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
 
@@ -21,7 +21,7 @@ func spawn_correct_burst(world_pos: Vector2, is_male: bool, is_on_beat: bool, is
 	if is_on_beat:
 		accent = Color(1.0, 0.80, 0.22)
 
-	# 衝撃波リング（縁取り付きで明るい背景でもクッキリ）
+	# 衝撃波リング（縁取り付きで背景に埋もれない）
 	_rings.append({
 		"pos": world_pos,
 		"radius": 18.0,

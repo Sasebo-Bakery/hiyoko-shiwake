@@ -6,7 +6,8 @@ extends Control
 signal volume_changed(volume: float)
 
 ## 速さに関わる表示（加速の矢印と流れる「＞」・BPM の文字とゲージ）で共用する色
-const SPEED_COLOR: Color = Color(0.16, 0.58, 0.54)
+## 背景のティールにも白いパネルにも埋もれないよう、必ず濃い縁取りと組み合わせる
+const SPEED_COLOR: Color = Color(0.72, 0.90, 0.20)
 const ACCEL_TEXT: String = "Speed Up"
 const ACCEL_KEY: String = "→"
 const GRAYSCALE_SHADER: Shader = preload("res://ui/grayscale.gdshader")
@@ -35,6 +36,7 @@ const COMBO_OUTLINE_SIZE: int = 8
 ## 仕分けキー・速さの色と被らない色
 const COMBO_COLOR: Color = Color(1.0, 0.56, 0.18)
 const BPM_FONT_SIZE: int = 20
+const BPM_OUTLINE_SIZE: int = 6
 const VOLUME_STEP: float = 0.05
 const VOLUME_SLIDER_WIDTH: float = 140.0
 const VOLUME_BAR_HEIGHT: float = 8.0
@@ -43,6 +45,7 @@ const SPEAKER_ICON_SIZE: Vector2 = Vector2(24.0, 20.0)
 const SPEAKER_LINE_WIDTH: float = 2.5
 const BAR_BG_COLOR: Color = Color(0.92, 0.88, 0.86)
 const BPM_BAR_HEIGHT: float = 14.0
+const BPM_BAR_BORDER_WIDTH: int = 2
 const ACCEL_FONT_SIZE: int = 44
 const ACCEL_ARROW_SIZE: float = 48.0
 const ACCEL_ROW_SEPARATION: int = 14
@@ -183,6 +186,7 @@ func _build_ui() -> void:
 	right_vbox.add_child(speed_row)
 
 	_bpm_label = UiParts.make_label("BPM", BPM_FONT_SIZE, SPEED_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_bpm_label, BPM_OUTLINE_SIZE)
 	speed_row.add_child(_bpm_label)
 
 	# コンテナは並べ直すときに子の拡大率を 1 に戻すため、コンボは間に枠を挟んで拡大する
@@ -205,8 +209,8 @@ func _build_ui() -> void:
 	_bpm_bar.max_value = 100.0
 	_bpm_bar.show_percentage = false
 	_bpm_bar.custom_minimum_size = Vector2(0.0, BPM_BAR_HEIGHT)
-	_bpm_bar.add_theme_stylebox_override("background", _make_bar_style(BAR_BG_COLOR, BPM_BAR_HEIGHT))
-	_bpm_bar.add_theme_stylebox_override("fill", _make_bar_style(SPEED_COLOR, BPM_BAR_HEIGHT))
+	_bpm_bar.add_theme_stylebox_override("background", _make_bpm_bar_style(BAR_BG_COLOR))
+	_bpm_bar.add_theme_stylebox_override("fill", _make_bpm_bar_style(SPEED_COLOR))
 	right_vbox.add_child(_bpm_bar)
 
 	# --- 4. 上のシュートの左：加速表示 ---
@@ -278,6 +282,14 @@ func _make_bar_style(color: Color, height: float) -> StyleBoxFlat:
 	var style := UiParts.make_flat_style(color, roundi(height * 0.5))
 	style.content_margin_top = height * 0.5
 	style.content_margin_bottom = height * 0.5
+	return style
+
+
+## 濃い縁取り付きの、BPM ゲージの見た目
+func _make_bpm_bar_style(color: Color) -> StyleBoxFlat:
+	var style := _make_bar_style(color, BPM_BAR_HEIGHT)
+	style.border_color = UiParts.OUTLINE_COLOR
+	style.set_border_width_all(BPM_BAR_BORDER_WIDTH)
 	return style
 
 

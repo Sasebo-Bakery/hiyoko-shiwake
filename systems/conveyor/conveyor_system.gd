@@ -11,10 +11,7 @@ const CONVEYOR_FRAME_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyo
 const CONVEYOR_BELT_SURFACE_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_surface.png")
 const CONVEYOR_BELT_PATTERN_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_pattern.png")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
-const VIEW_WIDTH: float = 1280.0
-const VIEW_HEIGHT: float = 720.0
 const LOOKAHEAD_BEATS: int = 6
-const BELT_HEIGHT: float = 54.0
 ## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
 const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
 ## 1024x576 で書き出されたコンベアー画像を等倍維持で配置するスケールとオフセット
@@ -28,38 +25,6 @@ const CHICK_FOOT_OFFSET_Y: float = 46.0
 const BELT_PATTERN_STEP_PX: float = 129.0
 const BELT_PATTERN_SPAN_PX: float = 903.0
 const DEFAULT_CONVEYOR_Y: float = 450.0
-
-# 背景試作パラメータ（鮮やかなティールグリーン基調＋円と線の装飾）
-const BG_BASE_COLOR: Color = Color(0.09, 0.65, 0.59)
-const BG_FEVER_BASE_COLOR: Color = Color(0.11, 0.70, 0.63)
-const BG_BAND_DARK_COLOR: Color = Color(0.06, 0.56, 0.50)
-const BG_BAND_LIGHT_COLOR: Color = Color(0.20, 0.77, 0.70)
-const BG_DECOR_WHITE: Color = Color(0.96, 1.0, 0.99)
-const BG_DECOR_MINT: Color = Color(0.66, 0.96, 0.90)
-const BG_WRAP_MARGIN: float = 240.0
-const BG_NORMAL_SCROLL_SPEED: float = 16.0
-const BG_HEAT_SCROLL_BONUS: float = 84.0
-const BG_FEVER_SCROLL_SPEED: float = 460.0
-const BG_FEVER_HEAT_BONUS: float = 240.0
-
-enum BgDecorKind {
-	DOT,
-	RING,
-	LINE,
-	LINE_DOT,
-}
-
-
-class BgDecor:
-	var kind: BgDecorKind = BgDecorKind.DOT
-	var x: float = 0.0
-	var y: float = 0.0
-	var radius: float = 6.0
-	var length: float = 100.0
-	var thickness: float = 2.5
-	var alpha: float = 0.35
-	var speed_factor: float = 1.0
-	var is_mint: bool = false
 
 @export var config: GameConfig
 
@@ -88,17 +53,12 @@ var _gate_flash_color: Color = Color.WHITE
 var _gate_flash_alpha: float = 0.0
 var _top_chute_bounce: float = 0.0
 var _bottom_chute_bounce: float = 0.0
-var _bg_beat_pulse: float = 0.0
-var _bg_scroll_offset: float = 0.0
-var _bg_fever_blend: float = 0.0
-var _bg_decors: Array[BgDecor] = []
 
 
 func _ready() -> void:
 	if config == null:
 		config = GameConfig.new()
 	_spawner = ChickSpawner.new()
-	_init_background_decors()
 	_setup_conveyor_visuals()
 	_judge_gate_layer = Node2D.new()
 	_judge_gate_layer.name = "JudgeGateLayer"
@@ -183,8 +143,6 @@ func start_session(p_config: GameConfig) -> void:
 	_gate_flash_alpha = 0.0
 	_top_chute_bounce = 0.0
 	_bottom_chute_bounce = 0.0
-	_bg_beat_pulse = 0.0
-	_bg_fever_blend = 0.0
 
 	_update_belt_pattern_scroll()
 	_ensure_upcoming_chicks()
@@ -207,9 +165,7 @@ func set_advancing(advancing: bool) -> void:
 
 
 func set_fever(fever: bool) -> void:
-	if _is_fever != fever:
-		_is_fever = fever
-		queue_redraw()
+	_is_fever = fever
 
 
 func set_session_elapsed(sec: float) -> void:
@@ -299,18 +255,12 @@ func _process(delta: float) -> void:
 	_gate_flash_alpha = maxf(0.0, _gate_flash_alpha - delta * 4.0)
 	_top_chute_bounce = maxf(0.0, _top_chute_bounce - delta * 4.8)
 	_bottom_chute_bounce = maxf(0.0, _bottom_chute_bounce - delta * 4.8)
-	_bg_beat_pulse = maxf(0.0, _bg_beat_pulse - delta * 4.5)
-	_bg_fever_blend = move_toward(_bg_fever_blend, 1.0 if _is_fever else 0.0, delta * 4.5)
 
 	if not _is_running_session:
 		queue_redraw()
 		if _judge_gate_layer != null:
 			_judge_gate_layer.queue_redraw()
 		return
-
-	var normal_bg_speed: float = BG_NORMAL_SCROLL_SPEED + _heat_ratio * BG_HEAT_SCROLL_BONUS
-	var fever_bg_speed: float = BG_FEVER_SCROLL_SPEED + _heat_ratio * BG_FEVER_HEAT_BONUS
-	_bg_scroll_offset += lerpf(normal_bg_speed, fever_bg_speed, _bg_fever_blend) * delta
 
 	# 右キー押下中のみ加速し、離している間は速度を維持する（減速はミス時のみ）
 	if _is_advancing_input:
@@ -346,7 +296,6 @@ func _set_current_bpm(bpm: float) -> void:
 
 func _on_beat() -> void:
 	_gate_pulse = 1.0
-	_bg_beat_pulse = 1.0
 	for chick: Chick in _active_chicks:
 		chick.pulse_beat(lerpf(0.75, 1.25, _heat_ratio))
 
@@ -416,93 +365,6 @@ func _draw() -> void:
 	if config == null:
 		return
 
-	_draw_background()
-	# 脚が下のシュートや矢印に重ならないよう、先に描いて後ろに回す
-	_draw_conveyor_legs()
-	_draw_chutes()
-
-
-func _init_background_decors() -> void:
-	_bg_decors.clear()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261202
-	var span_w: float = VIEW_WIDTH + BG_WRAP_MARGIN * 2.0
-
-	# 水平ライン装飾（一部は先端に小さな円を添える）
-	var line_count: int = 14
-	for i: int in range(line_count):
-		var d := BgDecor.new()
-		d.kind = BgDecorKind.LINE_DOT if (i % 3 == 0) else BgDecorKind.LINE
-		var band_y: float = lerpf(48.0, VIEW_HEIGHT - 48.0, (float(i) + 0.5) / float(line_count))
-		d.y = band_y + rng.randf_range(-14.0, 14.0)
-		d.x = fposmod(float(i) * 247.0 + rng.randf_range(0.0, 120.0), span_w)
-		d.length = rng.randf_range(68.0, 196.0)
-		d.thickness = rng.randf_range(2.0, 4.0)
-		d.radius = rng.randf_range(3.5, 5.5)
-		d.alpha = rng.randf_range(0.22, 0.48)
-		d.speed_factor = rng.randf_range(0.85, 1.45)
-		d.is_mint = (i % 4 == 1)
-		_bg_decors.append(d)
-
-	# 円装飾（塗りつぶしドット＋細いリング）を偏りなく配置
-	var cols: int = 6
-	var rows: int = 3
-	for r: int in range(rows):
-		for c: int in range(cols):
-			var idx: int = r * cols + c
-			var d := BgDecor.new()
-			var is_ring: bool = (idx % 2 == 0)
-			d.kind = BgDecorKind.RING if is_ring else BgDecorKind.DOT
-			var cell_w: float = span_w / float(cols)
-			var cell_h: float = (VIEW_HEIGHT - 80.0) / float(rows)
-			d.x = float(c) * cell_w + rng.randf_range(cell_w * 0.18, cell_w * 0.82)
-			d.y = 40.0 + float(r) * cell_h + rng.randf_range(cell_h * 0.18, cell_h * 0.82)
-			d.radius = rng.randf_range(12.0, 26.0) if is_ring else rng.randf_range(4.5, 9.5)
-			d.thickness = rng.randf_range(2.0, 3.2)
-			d.alpha = rng.randf_range(0.18, 0.38) if is_ring else rng.randf_range(0.24, 0.50)
-			d.speed_factor = rng.randf_range(0.65, 1.25)
-			d.is_mint = (idx % 3 == 2)
-			_bg_decors.append(d)
-
-
-func _draw_background() -> void:
-	# 画面サイズ拡張(expand)や画面振動でも端が途切れないよう大きめに背景を描画
-	var bg_rect := Rect2(-400.0, -300.0, VIEW_WIDTH + 800.0, VIEW_HEIGHT + 600.0)
-	var base_bg: Color = BG_BASE_COLOR.lerp(BG_FEVER_BASE_COLOR, _bg_fever_blend)
-	draw_rect(bg_rect, base_bg, true)
-
-	# 水平の濃淡バンド（参考画像の帯構成を控えめに再現）
-	var pulse_alpha: float = _bg_beat_pulse * 0.06 + _bg_fever_blend * 0.05
-	var dark_band := Color(BG_BAND_DARK_COLOR.r, BG_BAND_DARK_COLOR.g, BG_BAND_DARK_COLOR.b, 0.36 + pulse_alpha)
-	var light_band := Color(BG_BAND_LIGHT_COLOR.r, BG_BAND_LIGHT_COLOR.g, BG_BAND_LIGHT_COLOR.b, 0.22 + pulse_alpha)
-	draw_rect(Rect2(-400.0, 62.0, VIEW_WIDTH + 800.0, 128.0), dark_band, true)
-	draw_rect(Rect2(-400.0, 290.0, VIEW_WIDTH + 800.0, 146.0), light_band, true)
-	draw_rect(Rect2(-400.0, 520.0, VIEW_WIDTH + 800.0, 134.0), dark_band, true)
-
-	# 円と線の装飾（通常時は穏やか、フィーバー時は左から右へ流してスピード感を演出）
-	var span_w: float = VIEW_WIDTH + BG_WRAP_MARGIN * 2.0
-	var pulse_scale: float = 1.0 + _bg_beat_pulse * 0.10
-	var line_stretch: float = 1.0 + _bg_fever_blend * 0.65
-	for decor: BgDecor in _bg_decors:
-		var draw_x: float = fposmod(decor.x + _bg_scroll_offset * decor.speed_factor, span_w) - BG_WRAP_MARGIN
-		var base_col: Color = BG_DECOR_MINT if decor.is_mint else BG_DECOR_WHITE
-		var alpha: float = minf(0.85, decor.alpha + _bg_fever_blend * 0.16 + _bg_beat_pulse * 0.05)
-		var col := Color(base_col.r, base_col.g, base_col.b, alpha)
-		match decor.kind:
-			BgDecorKind.DOT:
-				draw_circle(Vector2(draw_x, decor.y), decor.radius * pulse_scale, col)
-			BgDecorKind.RING:
-				draw_arc(Vector2(draw_x, decor.y), decor.radius * pulse_scale, 0.0, TAU, 32, col, decor.thickness, true)
-			BgDecorKind.LINE:
-				var line_len: float = decor.length * line_stretch
-				draw_line(Vector2(draw_x, decor.y), Vector2(draw_x + line_len, decor.y), col, decor.thickness, true)
-			BgDecorKind.LINE_DOT:
-				var line_len: float = decor.length * line_stretch
-				draw_line(Vector2(draw_x, decor.y), Vector2(draw_x + line_len, decor.y), col, decor.thickness, true)
-				draw_circle(Vector2(draw_x + line_len + decor.radius * 2.0, decor.y), decor.radius * pulse_scale, col)
-
-
-func _draw_chutes() -> void:
 	var jx: float = config.judge_zone_x
 	var cy: float = config.conveyor_y
 
@@ -516,12 +378,6 @@ func _draw_chutes() -> void:
 	var bot_center := Vector2(jx, cy + 215.0)
 	_draw_chute_box(bot_center, Vector2(210.0, 88.0) * bot_scale, Color(1.0, 0.74, 0.85), Color(0.95, 0.44, 0.66), false)
 
-	# ゲートから上下シュートへの可愛い点線ガイド矢印
-	var up_arrow_col := Color(0.32, 0.68, 0.92, 0.45 + _top_chute_bounce * 0.45)
-	var down_arrow_col := Color(0.95, 0.44, 0.66, 0.45 + _bottom_chute_bounce * 0.45)
-	_draw_chevron_arrow(Vector2(jx, cy - 148.0), -1.0, up_arrow_col)
-	_draw_chevron_arrow(Vector2(jx, cy + 124.0), 1.0, down_arrow_col)
-
 
 func _draw_chute_box(center: Vector2, size: Vector2, fill_col: Color, accent_col: Color, is_top: bool) -> void:
 	var rect := Rect2(center - size * 0.5, size)
@@ -534,24 +390,6 @@ func _draw_chute_box(center: Vector2, size: Vector2, fill_col: Color, accent_col
 	var rim_rect := Rect2(rect.position.x - 10.0, rim_y, rect.size.x + 20.0, rim_h)
 	draw_rect(rim_rect, accent_col, true)
 	draw_rect(rim_rect, OUTLINE_COLOR, false, 3.5)
-
-
-func _draw_chevron_arrow(pos: Vector2, dir_y: float, col: Color) -> void:
-	var pts := PackedVector2Array([
-		pos + Vector2(-22.0, -8.0 * dir_y),
-		pos + Vector2(0.0, 12.0 * dir_y),
-		pos + Vector2(22.0, -8.0 * dir_y),
-	])
-	draw_polyline(pts, col, 6.0, true)
-
-
-func _draw_conveyor_legs() -> void:
-	var cy: float = config.conveyor_y
-	var leg_col: Color = Color(0.74, 0.66, 0.68)
-	for lx: float in [150.0, 480.0, 810.0]:
-		var leg_rect := Rect2(lx - 14.0, cy + BELT_HEIGHT * 0.5, 28.0, VIEW_HEIGHT - cy)
-		draw_rect(leg_rect, leg_col, true)
-		draw_rect(leg_rect, OUTLINE_COLOR, false, 3.5)
 
 
 func _on_judge_gate_draw() -> void:
