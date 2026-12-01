@@ -31,12 +31,11 @@ const SCORE_PANEL_SIZE: Vector2 = Vector2(350.0, 140.0)
 const SCORE_PANEL_SEPARATION: int = 4
 const SCORE_CAPTION_FONT_SIZE: int = 14
 const SCORE_FONT_SIZE: int = 28
-const COMBO_FONT_SIZE: int = 26
-const COMBO_OUTLINE_SIZE: int = 8
+## 同じ段に並ぶ BPM とコンボで共用する、文字と縁取りの大きさ
+const SPEED_ROW_FONT_SIZE: int = 26
+const SPEED_ROW_OUTLINE_SIZE: int = 8
 ## 仕分けキー・速さの色と被らない色
 const COMBO_COLOR: Color = Color(1.0, 0.56, 0.18)
-const BPM_FONT_SIZE: int = 20
-const BPM_OUTLINE_SIZE: int = 6
 const VOLUME_STEP: float = 0.05
 const VOLUME_SLIDER_WIDTH: float = 140.0
 const VOLUME_BAR_HEIGHT: float = 8.0
@@ -185,19 +184,19 @@ func _build_ui() -> void:
 	var speed_row := HBoxContainer.new()
 	right_vbox.add_child(speed_row)
 
-	_bpm_label = UiParts.make_label("BPM", BPM_FONT_SIZE, SPEED_COLOR, UiParts.POP_FONT)
-	UiParts.add_outline(_bpm_label, BPM_OUTLINE_SIZE)
+	_bpm_label = UiParts.make_label("BPM", SPEED_ROW_FONT_SIZE, SPEED_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_bpm_label, SPEED_ROW_OUTLINE_SIZE)
 	speed_row.add_child(_bpm_label)
 
 	# コンテナは並べ直すときに子の拡大率を 1 に戻すため、コンボは間に枠を挟んで拡大する
 	var combo_holder := Control.new()
 	combo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	combo_holder.custom_minimum_size.y = UiParts.POP_FONT.get_height(COMBO_FONT_SIZE)
+	combo_holder.custom_minimum_size.y = UiParts.POP_FONT.get_height(SPEED_ROW_FONT_SIZE)
 	combo_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speed_row.add_child(combo_holder)
 
-	_combo_label = UiParts.make_label("", COMBO_FONT_SIZE, COMBO_COLOR, UiParts.POP_FONT)
-	UiParts.add_outline(_combo_label, COMBO_OUTLINE_SIZE)
+	_combo_label = UiParts.make_label("", SPEED_ROW_FONT_SIZE, COMBO_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_combo_label, SPEED_ROW_OUTLINE_SIZE)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_combo_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# 拡大してもパネルからはみ出さないよう、右端を基準にする
