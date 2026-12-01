@@ -32,12 +32,7 @@ const PREVIEW_PULSE_INTERVAL_SEC: float = 0.52
 const PREVIEW_PULSE_STRENGTH: float = 0.8
 ## 見本と Speed Up を操作説明のまとまりに見せるため、START との間隔より狭くする
 const GUIDE_SEPARATION: int = 4
-const PREVIEW_SIZE: Vector2 = Vector2(248.0, 142.0)
-const PREVIEW_SEPARATION: int = 24
-const PREVIEW_CHICK_POSITION: Vector2 = Vector2(122.0, 80.0)
-const PREVIEW_CHICK_SCALE: float = 1.1
-const PREVIEW_ARROW_POSITION: Vector2 = Vector2(180.0, 42.0)
-const PREVIEW_BADGE_POSITION: Vector2 = Vector2(12.0, 0.0)
+const PREVIEW_SEPARATION: int = 92
 const ACCEL_ROW_SEPARATION: int = 18
 const ACCEL_FONT_SIZE: int = 48
 const COUNTDOWN_FONT_SIZE: int = 160
@@ -67,7 +62,7 @@ var _max_bpm_value_label: Label
 var _display_score: float = 0.0
 var _target_score: int = 0
 var _counting_result: bool = false
-var _preview_chicks: Array[Chick] = []
+var _previews: Array[SortSample] = []
 var _preview_pulse_timer: float = 0.0
 
 
@@ -87,8 +82,8 @@ func _process(delta: float) -> void:
 		_preview_pulse_timer += delta
 		if _preview_pulse_timer >= PREVIEW_PULSE_INTERVAL_SEC:
 			_preview_pulse_timer -= PREVIEW_PULSE_INTERVAL_SEC
-			for ch: Chick in _preview_chicks:
-				ch.pulse_beat(PREVIEW_PULSE_STRENGTH)
+			for preview: SortSample in _previews:
+				preview.pulse_beat(PREVIEW_PULSE_STRENGTH)
 
 	# リザルトスコアの気持ちいい高速カウントアップ演出（桜井 #198）
 	if _counting_result:
@@ -162,11 +157,15 @@ func _build_start_dialog() -> void:
 	var guide := UiParts.make_column(GUIDE_SEPARATION)
 	content.add_child(guide)
 
-	# プレビューひよこ2体（オス vs メス）
+	# 2 種類のひよこの見本
 	var compare_hbox := UiParts.make_centered_row(PREVIEW_SEPARATION)
 	guide.add_child(compare_hbox)
-	compare_hbox.add_child(_make_preview(ChickProfile.Sex.MALE, GameHud.MALE_SYMBOL, GameHud.MALE_KEY, GameHud.MALE_COLOR))
-	compare_hbox.add_child(_make_preview(ChickProfile.Sex.FEMALE, GameHud.FEMALE_SYMBOL, GameHud.FEMALE_KEY, GameHud.FEMALE_COLOR))
+	_previews = [
+		SortSample.new(ChickProfile.Sex.MALE),
+		SortSample.new(ChickProfile.Sex.FEMALE),
+	]
+	for preview: SortSample in _previews:
+		compare_hbox.add_child(preview)
 
 	var accel_row := UiParts.make_centered_row(ACCEL_ROW_SEPARATION)
 	guide.add_child(accel_row)
@@ -238,25 +237,6 @@ func _format_score(score: int) -> String:
 	for i: int in range(digits.length() - 3, 0, -3):
 		digits = digits.insert(i, ",")
 	return SCORE_FORMAT % digits
-
-
-## ひよこ・性別バッジ・操作キーをまとめた見本
-func _make_preview(sex: ChickProfile.Sex, symbol: String, key: String, color: Color) -> Control:
-	var preview := Control.new()
-	preview.custom_minimum_size = PREVIEW_SIZE
-
-	var ch: Chick = UiParts.make_preview_chick(sex, PREVIEW_CHICK_POSITION, PREVIEW_CHICK_SCALE)
-	preview.add_child(ch)
-	_preview_chicks.append(ch)
-
-	var arrow := KeyArrow.new(key, color)
-	arrow.position = PREVIEW_ARROW_POSITION
-	preview.add_child(arrow)
-
-	var badge := SymbolBadge.new(symbol, color)
-	badge.position = PREVIEW_BADGE_POSITION
-	preview.add_child(badge)
-	return preview
 
 
 func _add_centered_label(parent: Container, text: String, font_size: int, color: Color, font: Font) -> Label:
