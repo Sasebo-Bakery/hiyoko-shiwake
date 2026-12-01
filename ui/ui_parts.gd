@@ -52,9 +52,9 @@ static func make_column(separation: int) -> VBoxContainer:
 	return column
 
 
-## 記号を部品の中央に白で描く
+## 記号を部品の中央に描く。outline_size を指定すると、濃い縁取りを付ける
 ## 文字の高さではなく実際の形を基準にし、記号ごとの上下のずれをなくす。
-static func draw_centered_symbol(target: Control, symbol: String, font_size: int) -> void:
+static func draw_centered_symbol(target: Control, symbol: String, font_size: int, color: Color = Color.WHITE, outline_size: int = 0) -> void:
 	var text_server: TextServer = TextServerManager.get_primary_interface()
 	var font_rid: RID = SYMBOL_FONT.get_rids()[0]
 	var glyph: int = text_server.font_get_glyph_index(font_rid, font_size, symbol.unicode_at(0), 0)
@@ -62,7 +62,10 @@ static func draw_centered_symbol(target: Control, symbol: String, font_size: int
 	var bounds := Rect2(points[0].x, points[0].y, 0.0, 0.0)
 	for point: Vector3 in points:
 		bounds = bounds.expand(Vector2(point.x, point.y))
-	target.draw_string(SYMBOL_FONT, target.size * 0.5 - bounds.get_center(), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	var draw_pos: Vector2 = target.size * 0.5 - bounds.get_center()
+	if outline_size > 0:
+		target.draw_string_outline(SYMBOL_FONT, draw_pos, symbol, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, outline_size, OUTLINE_COLOR)
+	target.draw_string(SYMBOL_FONT, draw_pos, symbol, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, color)
 
 
 ## 枠線のない、単色の角丸

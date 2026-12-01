@@ -30,7 +30,7 @@
   - `sort_female`: `Down`, `S`
   - `confirm`: `Enter`, テンキー `Enter`, `Space`（開始・リトライ。`Esc` はブラウザのフルスクリーン解除と重なるため割り当てない）
   - `restart`: `R`（カウントダウン中・プレイ中だけ、カウントダウンからやり直す）
-- **画面の文字**: 英語と記号（`♂` / `♀` 等）だけを使い、日本語は表示しない。オス・メスは `SymbolBadge` の丸い記号で表す。仕分けと加速の操作キーは `KeyArrow` の矢印（外枠なし）だけで表す。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
+- **画面の文字**: 英語と記号（`♂` / `♀` 等）だけを使い、日本語は表示しない。オス・メスは `SymbolBadge` の丸い記号で表す。仕分けと加速の操作キーは `KeyArrow` の矢印（濃い縁取り付き・キー型の外枠なし）だけで表す（HUD の加速中だけは `AccelChevrons` に替える）。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
 - **フォント**: 同梱フォント（`assets/fonts/`）だけを使う。`SystemFont` は Web で使えないため使わない。Label の作成でも `_draw()` でも、`UiParts` の役割別の定数（`TEXT_FONT` / `POP_FONT` / `NUMBER_FONT` / `COLOR_FONT` / `SYMBOL_FONT`）を指定する。割り当ては `docs/game_design.md` を参照。
   - 同梱フォントを使うテーマをプロジェクト設定の `theme/custom` に設定しない（フォントのインポートより先に読み込まれ、CI の初回インポートが失敗する）。
   - ファイル名に `-subset` が付くフォントには、使う文字だけが入っている（M PLUS・Honk は ASCII、Dela Gothic One は `←↑→↓♂♀`）。ほかの文字を使うときは、元のフォントからサブセットを作り直す。文字の不足に PC でも気づけるよう、フォントのインポート設定は `allow_system_fallback=false` にする。
@@ -58,9 +58,11 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `assets/audio/chirps/{male,female}_N.wav` | — | オス／メスの仕分け鳴き声（コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪の描画（ヒットストップ中も動く） |
-| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本と仕分け・加速キー、タイマー、スコア、コンボ、BPM ゲージ、音量バー、上下のシュートの `♂` / `♀`） |
+| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本と仕分けキー、加速表示、タイマー、スコア、コンボ、BPM ゲージ、音量バー、上下のシュートの `♂` / `♀`） |
 | `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する色・役割別のフォントと、小さな部品（ラベル・文字の縁取り・縦並び・中央揃えの横並びと記号・単色の角丸・見本ひよこ）の作成関数 |
 | `ui/key_arrow.gd` | `KeyArrow` | 仕分け・加速キーを表す矢印（HUD・開始ダイアログで共用） |
+| `ui/accel_chevrons.gd` | `AccelChevrons` | 加速中に、ベルトの拍に合わせて流れる `＞` の描画（HUD で使用） |
+| `ui/grayscale.gdshader` | — | 色付きフォントをグレーにするシェーダー（加速していないときの `Speed Up` で使用） |
 | `ui/symbol_badge.gd` | `SymbolBadge` | `♂` / `♀` の丸いバッジ（HUD・ダイアログで共用） |
 | `ui/modal_dialog.gd` | `ModalDialog` | 開始・リザルト共用のダイアログ（暗幕・白いカード・見出し・決定ボタン・開閉のフェード）。表示中は背後の HUD へのマウス入力を遮る |
 | `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（オス・メスの見本と操作／ランク・スコア・最高スコア・成績・即リトライ）、カウントダウン、画面の切り替え |

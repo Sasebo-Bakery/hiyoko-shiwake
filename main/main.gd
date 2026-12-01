@@ -254,6 +254,7 @@ func _on_chick_missed(_chick: Chick, world_pos: Vector2) -> void:
 
 func _on_speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool) -> void:
 	_max_bpm = maxf(_max_bpm, current_bpm)
-	_hud.update_speed(current_bpm, heat_ratio, is_advancing)
 	# コンベアー更新直後の拍位置で同期する（Main._process はコンベアーより先に走り1フレーム古いため）
-	_audio.sync_bgm(_conveyor.get_belt_beat_pos(), current_bpm)
+	var belt_beat_pos: float = _conveyor.get_belt_beat_pos()
+	_hud.update_speed(current_bpm, heat_ratio, is_advancing, belt_beat_pos)
+	_audio.sync_bgm(belt_beat_pos, current_bpm)
