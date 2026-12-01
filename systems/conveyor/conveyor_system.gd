@@ -190,14 +190,6 @@ func get_belt_beat_pos() -> float:
 	return _belt_beat_pos
 
 
-func get_centered_chick() -> Chick:
-	## 判定枠中央に到達した未仕分けひよこ（開発用オートモードの仕分け対象）
-	var chick: Chick = _find_sortable_chick()
-	if chick != null and chick.position.x >= config.judge_zone_x:
-		return chick
-	return null
-
-
 func get_male_chute_target() -> Vector2:
 	return Vector2(config.judge_zone_x, config.conveyor_y - 235.0)
 

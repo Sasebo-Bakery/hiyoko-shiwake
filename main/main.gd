@@ -31,9 +31,6 @@ var _correct_count: int = 0
 var _miss_count: int = 0
 var _max_bpm: float = 0.0
 var _is_fever: bool = false
-# TODO: 開発用のため最終的に削除する（T キー・ConveyorSystem.get_centered_chick()・関連ドキュメントも含む）
-## 開発用オートモード（判定枠中央に来たひよこを自動で正しく仕分ける。→は手動のまま）
-var _is_auto_play: bool = false
 
 # ミス時ヒットストップ＆画面振動（エフェクトは止めずにコンベアーだけ一瞬止める）
 var _hitstop_timer: float = 0.0
@@ -70,10 +67,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_handle_sort_input(ChickProfile.Sex.FEMALE)
 			elif event.is_action_pressed(&"restart"):
 				_start_game()
-			elif event is InputEventKey:
-				var key_ev := event as InputEventKey
-				if key_ev.pressed and key_ev.keycode == KEY_T:
-					_is_auto_play = not _is_auto_play
 
 
 func _process(delta: float) -> void:
@@ -96,11 +89,6 @@ func _process(delta: float) -> void:
 		return
 	elif not _conveyor.is_processing():
 		_conveyor.set_process(true)
-
-	if _is_auto_play:
-		var auto_chick: Chick = _conveyor.get_centered_chick()
-		if auto_chick != null:
-			_handle_sort_input(auto_chick.profile.sex)
 
 	# タイマー更新
 	_elapsed_sec += delta

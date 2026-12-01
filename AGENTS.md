@@ -165,4 +165,3 @@ Main (Orchestrator)
 - ビジュアルはすべてコード描画（`_draw()`）、ミス効果音はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
 - BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
 - 音量の保存と BGM／効果音別の音量設定、キーコンフィグ UI、ゲームパッド対応、開始ダイアログ／リザルト専用 BGM は未実装。
-- オートモード（プレイ中の `T` キー。画面に ON/OFF は表示されない）は開発用の機能で、最終的に削除する。
