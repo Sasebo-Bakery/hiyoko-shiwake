@@ -8,7 +8,7 @@
 
 ## 1. プロジェクト概要と「絶対に守る体験の核」
 
-- **ジャンル**: ベルトコンベアー × リズム同期 × ひよこオスメス鑑別スコアアタック
+- **ジャンル**: ベルトコンベアー × リズム同期 × 2 種類のひよこの仕分けスコアアタック
 - **体験の灯台（コンセプト）**:
   1. **加速のリスク＆リターン**: `→/D` 長押しでコンベアーと BGM が加速（上限なし）して高得点＆爽快感が増すが判断がシビアになる。離すと速度を維持し、減速はミス時のみ。押しっぱなしでは捌けない速さになるため、離すタイミングと再加速が戦略になる。
   2. **ビート完全同期とゴキゲンな鳴き声**: コンベアー進行がそのまま音楽の拍を刻み、正確な仕分け鳴き声が BGM の調に溶け込みながらコンボで駆け上がる気持ちよさ。
@@ -30,7 +30,7 @@
   - `sort_female`: `Down`, `S`
   - `confirm`: `Enter`, テンキー `Enter`, `Space`（開始・リトライ。`Esc` はブラウザのフルスクリーン解除と重なるため割り当てない）
   - `restart`: `R`（カウントダウン中・プレイ中だけ、カウントダウンからやり直す）
-- **画面の文字**: 英語と記号（`♂` / `♀` 等）だけを使い、日本語は表示しない。オス・メスは `SymbolBadge` の丸い記号で表す。仕分けと加速の操作キーは `KeyArrow` の矢印（濃い縁取り付き・キー型の外枠なし）だけで表す（HUD の加速中だけは `AccelChevrons` に替える）。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
+- **画面の文字**: 英語と記号だけを使い、日本語は表示しない。2 種類のひよこに名前や記号は付けない。仕分けと加速の操作キーは `KeyArrow` の矢印（濃い縁取り付き・キー型の外枠なし）だけで表す（HUD の加速中だけは `AccelChevrons` に替える）。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
 - **フォント**: 同梱フォント（`assets/fonts/`）だけを使う。`SystemFont` は Web で使えないため使わない。Label の作成でも `_draw()` でも、`UiParts` の役割別の定数（`TEXT_FONT` / `POP_FONT` / `NUMBER_FONT` / `COLOR_FONT` / `SYMBOL_FONT`）を指定する。割り当ては `docs/game_design.md` を参照。
   - 同梱フォントを使うテーマをプロジェクト設定の `theme/custom` に設定しない（フォントのインポートより先に読み込まれ、CI の初回インポートが失敗する）。
   - ファイル名に `-subset` が付くフォントには、使う文字だけが入っている（M PLUS・Honk は ASCII、Dela Gothic One は `←↑→↓♂♀`）。ほかの文字を使うときは、元のフォントからサブセットを作り直す。文字の不足に PC でも気づけるよう、フォントのインポート設定は `allow_system_fallback=false` にする。
@@ -46,7 +46,7 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | --- | --- | --- |
 | `data/game_config.gd` | `GameConfig` | 速度・BPM・時間・判定幅・スコア・ランク・ウェーブ等の調整パラメータ `Resource` と、そこから決まる値（1 匹の得点・ランク等）の計算 |
 | `data/default_game_config.tres` | — | ゲームで使う設定値 |
-| `data/chick_profile.gd` | `ChickProfile` | ひよこ 1 体の性別・装飾・色味と公平性チェック (`is_fair()`) |
+| `data/chick_profile.gd` | `ChickProfile` | ひよこ 1 体の種類・装飾・色味と公平性チェック (`is_fair()`) |
 | `entities/chick/chick.gd` | `Chick` | ひよこ 1 体の状態・kawaii ベクター描画・ビート揺れ・飛行演出 |
 | `systems/spawner/chick_spawner.gd` | `ChickSpawner` | 経過時間と `GameConfig` に応じた公平な `ChickProfile` 生成 |
 | `systems/conveyor/conveyor_system.gd` | `ConveyorSystem` | ベルト加減速、ビート座標 (`_belt_beat_pos`)、ひよこ隊列、判定枠・上下シュート描画 |
@@ -55,17 +55,17 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `systems/save/best_score_store.gd` | `BestScoreStore` | 最高スコアの読み書き（`user://best_score.cfg`）。失敗してもゲームの進行を妨げない |
 | `assets/audio/hiyoko_shiwake_bgm.ogg` | — | 通常 BGM 音源（Ogg Vorbis、98 BPM・カノン進行 8 小節ちょうどに切り詰め、インポート設定 `loop=true`） |
 | `assets/audio/hiyoko_shiwake_bgm_fever.ogg` | — | フィーバー中に重ねるドラム＋バックシンセのレイヤー（テンポ・長さ・頭出しは通常 BGM と同一） |
-| `assets/audio/chirps/{male,female}_N.wav` | — | オス／メスの仕分け鳴き声（コンボ段階 N ごとの音程） |
+| `assets/audio/chirps/{male,female}_N.wav` | — | 仕分け時の鳴き声（`male` は上、`female` は下へ仕分けるひよこ。コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪の描画（ヒットストップ中も動く） |
-| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本と仕分けキー、加速表示、タイマー、スコア、コンボ、BPM ゲージ、音量バー、上下のシュートの `♂` / `♀`） |
-| `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する色・役割別のフォントと、小さな部品（ラベル・文字の縁取り・縦並び・中央揃えの横並びと記号・単色の角丸・見本ひよこ）の作成関数 |
+| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（2 種類のひよこの見本と仕分けキー、加速表示、タイマー、スコア、コンボ、BPM ゲージ、音量バー） |
+| `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する色・役割別のフォントと、小さな部品（ラベル・文字の縁取り・縦並び・中央揃えの横並び・単色の角丸）の作成関数 |
 | `ui/key_arrow.gd` | `KeyArrow` | 仕分け・加速キーを表す矢印（HUD・開始ダイアログで共用） |
+| `ui/sort_sample.gd` | `SortSample` | 見本ひよこの右に仕分けキーの矢印を並べた見本。種類ごとのキーと色もここで決める（HUD の凡例・開始ダイアログで共用） |
 | `ui/accel_chevrons.gd` | `AccelChevrons` | 加速中に、ベルトの拍に合わせて流れる `＞` の描画（HUD で使用） |
 | `ui/grayscale.gdshader` | — | 色付きフォントをグレーにするシェーダー（加速していないときの `Speed Up` で使用） |
-| `ui/symbol_badge.gd` | `SymbolBadge` | `♂` / `♀` の丸いバッジ（HUD・ダイアログで共用） |
 | `ui/modal_dialog.gd` | `ModalDialog` | 開始・リザルト共用のダイアログ（暗幕・白いカード・見出し・決定ボタン・開閉のフェード）。表示中は背後の HUD へのマウス入力を遮る |
-| `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（オス・メスの見本と操作／ランク・スコア・最高スコア・成績・即リトライ）、カウントダウン、画面の切り替え |
+| `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（2 種類のひよこの見本と操作／ランク・スコア・最高スコア・成績・即リトライ）、カウントダウン、画面の切り替え |
 | `addons/font_license_export/` | — | 書き出し時に `assets/fonts/FONT_LICENSES.txt` を出力先へコピーするエディタプラグイン（ゲームには含めない） |
 | `main/main.gd` | `Main` | ルート調停（セッション状態、拍に合わせたカウントダウンの進行、スコア集計、最高スコアの更新、コンボ/フィーバー管理、ヒットストップ、画面振動） |
 
