@@ -17,15 +17,17 @@ const LOOKAHEAD_BEATS: int = 6
 const BELT_HEIGHT: float = 54.0
 ## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
 const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
-## 1024x576 で書き出されたコンベアー画像をひよこサイズ・判定範囲へ合わせるスケールとオフセット
-const CONVEYOR_ASSET_SCALE_X: float = 1.16
-const CONVEYOR_ASSET_SCALE_Y: float = 0.72
+## 1024x576 で書き出されたコンベアー画像を等倍維持で配置するスケールとオフセット
+const CONVEYOR_ASSET_SCALE: float = 1.16
 const CONVEYOR_OFFSET_X: float = -48.0
-const CONVEYOR_BASE_OFFSET_Y: float = 199.0
+const CONVEYOR_BASE_OFFSET_Y: float = 96.0
+## ベルトの奥行きに合わせてベルト上のひよこを拡大するスケール
+const BELT_CHICK_SCALE: float = 1.45
+const CHICK_FOOT_OFFSET_Y: float = 46.0
 ## 画像ローカル座標におけるベルト模様線の間隔(px)と7本分のスパン
 const BELT_PATTERN_STEP_PX: float = 129.0
 const BELT_PATTERN_SPAN_PX: float = 903.0
-const DEFAULT_CONVEYOR_Y: float = 415.0
+const DEFAULT_CONVEYOR_Y: float = 450.0
 
 @export var config: GameConfig
 
@@ -79,7 +81,7 @@ func _setup_conveyor_visuals() -> void:
 	_conveyor_visuals = Node2D.new()
 	_conveyor_visuals.name = "ConveyorVisuals"
 	_conveyor_visuals.z_index = 1
-	_conveyor_visuals.scale = Vector2(CONVEYOR_ASSET_SCALE_X, CONVEYOR_ASSET_SCALE_Y)
+	_conveyor_visuals.scale = Vector2(CONVEYOR_ASSET_SCALE, CONVEYOR_ASSET_SCALE)
 	add_child(_conveyor_visuals)
 
 	var frame_sprite := Sprite2D.new()
@@ -275,7 +277,7 @@ func _process(delta: float) -> void:
 	var delta_beats: float = (_current_bpm / 60.0) * delta
 	_belt_beat_pos += delta_beats
 	var delta_px: float = delta_beats * config.beat_spacing_px
-	_belt_scroll_px = fposmod(_belt_scroll_px + delta_px / CONVEYOR_ASSET_SCALE_X, BELT_PATTERN_STEP_PX)
+	_belt_scroll_px = fposmod(_belt_scroll_px + delta_px / CONVEYOR_ASSET_SCALE, BELT_PATTERN_STEP_PX)
 	_update_belt_pattern_scroll()
 
 	# 拍の頭を越えたらビート演出
@@ -313,6 +315,7 @@ func _ensure_upcoming_chicks() -> void:
 		var chick: Chick = CHICK_SCENE.instantiate() as Chick
 		var profile: ChickProfile = _spawner.create_profile(_elapsed_session_sec, config)
 		chick.setup(profile, _next_spawn_beat)
+		chick.scale = Vector2.ONE * BELT_CHICK_SCALE
 		chick.fly_finished.connect(_on_chick_fly_finished)
 		_chicks_layer.add_child(chick)
 		_active_chicks.append(chick)
@@ -323,7 +326,7 @@ func _update_chick_positions() -> void:
 	var sortable: Chick = _find_sortable_chick()
 	for chick: Chick in _active_chicks:
 		var x_pos: float = config.judge_zone_x - (float(chick.slot_beat) - _belt_beat_pos) * config.beat_spacing_px
-		chick.position = Vector2(x_pos, config.conveyor_y - 46.0)
+		chick.position = Vector2(x_pos, config.conveyor_y - CHICK_FOOT_OFFSET_Y * BELT_CHICK_SCALE)
 		chick.set_in_judge_zone(chick == sortable)
 
 
@@ -470,8 +473,8 @@ func _on_judge_gate_draw() -> void:
 	var jx: float = config.judge_zone_x
 	var cy: float = config.conveyor_y
 	var hw: float = config.judge_half_width
-	var gate_h: float = 154.0
-	var gate_top: float = cy - gate_h + 6.0
+	var gate_h: float = 196.0
+	var gate_top: float = cy - gate_h + 14.0
 
 	# 判定エリア背景の淡いスキャン光
 	var pulse_expand: float = _gate_pulse * 6.0
