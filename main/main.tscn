@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://main/main.gd" id="1_main"]
 [ext_resource type="Resource" path="res://data/default_game_config.tres" id="2_cfg"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://systems/rhythm_audio/rhythm_audio_system.tscn" id="5_audio"]
 [ext_resource type="PackedScene" path="res://ui/game_hud.tscn" id="6_hud"]
 [ext_resource type="PackedScene" path="res://ui/overlay_screens.tscn" id="7_overlay"]
+[ext_resource type="Script" path="res://effects/stage_background.gd" id="8_bg"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -14,6 +15,10 @@ config = ExtResource("2_cfg")
 
 [node name="StageRoot" type="Node2D" parent="."]
 unique_name_in_owner = true
+
+[node name="StageBackground" type="Node2D" parent="StageRoot"]
+unique_name_in_owner = true
+script = ExtResource("8_bg")
 
 [node name="ConveyorSystem" parent="StageRoot" instance=ExtResource("3_conv")]
 unique_name_in_owner = true
