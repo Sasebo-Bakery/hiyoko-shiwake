@@ -6,10 +6,13 @@ extends Panel
 const DEFAULT_DIAMETER: float = 52.0
 # 以下はバッジの直径に対する比率
 const OUTLINE_RATIO: float = 0.077
-const FONT_RATIO: float = 0.62
+const FONT_RATIO: float = 0.72
+
+var _symbol: String
 
 
 func _init(symbol: String, color: Color, diameter: float = DEFAULT_DIAMETER) -> void:
+	_symbol = symbol
 	custom_minimum_size = Vector2.ONE * diameter
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -18,6 +21,6 @@ func _init(symbol: String, color: Color, diameter: float = DEFAULT_DIAMETER) -> 
 	style.set_border_width_all(roundi(diameter * OUTLINE_RATIO))
 	add_theme_stylebox_override("panel", style)
 
-	var label := UiParts.make_centered_label(symbol, roundi(diameter * FONT_RATIO), Color.WHITE)
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(label)
+
+func _draw() -> void:
+	UiParts.draw_centered_symbol(self, _symbol, roundi(custom_minimum_size.y * FONT_RATIO))

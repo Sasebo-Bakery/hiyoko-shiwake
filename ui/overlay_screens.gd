@@ -9,6 +9,7 @@ signal start_requested
 ## GameConfig.get_rank_index() の順（SSS, SS, S, A, B, C）
 const RANK_NAMES: Array[String] = ["SSS", "SS", "S", "A", "B", "C"]
 const START_TEXT: String = "Sort the chicks!"
+const START_TITLE_FONT_SIZE: int = 44
 const START_HINT_TEXT: String = "Accessories may hide some features."
 const START_HINT_FONT_SIZE: int = 18
 const START_BUTTON_TEXT: String = "START"
@@ -16,31 +17,40 @@ const RETRY_BUTTON_TEXT: String = "RETRY"
 const GO_TEXT: String = "GO!"
 const START_DIALOG_WIDTH: float = 640.0
 const RESULT_DIALOG_WIDTH: float = 740.0
+const RANK_FONT_SIZE: int = 104
+# Honk の文字枠は上下の余白が広いため、RANK だけ詰める量
+const RANK_TRIM_TOP: int = 22
+const RANK_TRIM_BOTTOM: int = 30
+const RESULT_SCORE_FONT_SIZE: int = 54
 const PREVIEW_PULSE_INTERVAL_SEC: float = 0.52
 const PREVIEW_PULSE_STRENGTH: float = 0.8
-const PREVIEW_SIZE: Vector2 = Vector2(264.0, 152.0)
+## 見本と Speed Up を操作説明のまとまりに見せるため、START との間隔より狭くする
+const GUIDE_SEPARATION: int = 4
+const PREVIEW_SIZE: Vector2 = Vector2(248.0, 142.0)
 const PREVIEW_SEPARATION: int = 24
 const PREVIEW_CHICK_POSITION: Vector2 = Vector2(122.0, 80.0)
 const PREVIEW_CHICK_SCALE: float = 1.1
-const PREVIEW_KEY_POSITION: Vector2 = Vector2(200.0, 48.0)
+const PREVIEW_ARROW_POSITION: Vector2 = Vector2(180.0, 42.0)
 const PREVIEW_BADGE_POSITION: Vector2 = Vector2(12.0, 0.0)
 const ACCEL_ROW_SEPARATION: int = 12
-const ACCEL_FONT_SIZE: int = 28
+const ACCEL_FONT_SIZE: int = 48
 const COUNTDOWN_FONT_SIZE: int = 160
 const COUNTDOWN_OUTLINE_SIZE: int = 32
 const COUNTDOWN_COLOR: Color = Color(1.0, 0.80, 0.22)
 const COUNTDOWN_POP_SCALE: float = 1.4
 const COUNTDOWN_POP_SEC: float = 0.2
+## 成績と RETRY ボタンの間に足す余白
+const STATS_MARGIN_BOTTOM: int = 16
 const STAT_MIN_WIDTH: float = 150.0
-const STAT_CAPTION_FONT_SIZE: int = 16
-const STAT_VALUE_FONT_SIZE: int = 30
-const SUB_TEXT_COLOR: Color = Color(0.55, 0.38, 0.45)
+const STAT_CAPTION_FONT_SIZE: int = 18
+const STAT_VALUE_FONT_SIZE: int = 36
 
 var _start_dialog: ModalDialog
 var _result_dialog: ModalDialog
 var _countdown_label: Label
 var _countdown_tween: Tween
 
+var _rank_label: Label
 var _result_score_label: Label
 var _success_value_label: Label
 var _miss_value_label: Label
@@ -106,7 +116,7 @@ func show_result(
 	_target_score = score
 	_display_score = 0.0
 
-	_result_dialog.set_title("RANK %s" % RANK_NAMES[rank_index])
+	_rank_label.text = "RANK %s" % RANK_NAMES[rank_index]
 	_set_result_score(0)
 	_success_value_label.text = str(correct_count)
 	_miss_value_label.text = str(miss_count)
@@ -131,41 +141,52 @@ func _show_only(target: Control) -> void:
 
 
 func _build_start_dialog() -> void:
-	_start_dialog = _add_dialog(START_TEXT, START_BUTTON_TEXT, START_DIALOG_WIDTH)
+	var title := UiParts.make_centered_label(START_TEXT, START_TITLE_FONT_SIZE, UiParts.OUTLINE_COLOR, UiParts.POP_FONT)
+	_start_dialog = _add_dialog(title, START_BUTTON_TEXT, START_DIALOG_WIDTH)
 	var content: VBoxContainer = _start_dialog.get_content()
 
-	_add_centered_label(content, START_HINT_TEXT, START_HINT_FONT_SIZE, SUB_TEXT_COLOR)
+	_add_centered_label(content, START_HINT_TEXT, START_HINT_FONT_SIZE, UiParts.SUB_TEXT_COLOR, UiParts.TEXT_FONT)
+
+	var guide := UiParts.make_column(GUIDE_SEPARATION)
+	content.add_child(guide)
 
 	# プレビューひよこ2体（オス vs メス）
 	var compare_hbox := UiParts.make_centered_row(PREVIEW_SEPARATION)
-	content.add_child(compare_hbox)
+	guide.add_child(compare_hbox)
 	compare_hbox.add_child(_make_preview(ChickProfile.Sex.MALE, GameHud.MALE_SYMBOL, GameHud.MALE_KEY, GameHud.MALE_COLOR))
 	compare_hbox.add_child(_make_preview(ChickProfile.Sex.FEMALE, GameHud.FEMALE_SYMBOL, GameHud.FEMALE_KEY, GameHud.FEMALE_COLOR))
 
 	var accel_row := UiParts.make_centered_row(ACCEL_ROW_SEPARATION)
-	content.add_child(accel_row)
-	accel_row.add_child(UiParts.make_label(GameHud.ACCEL_TEXT, ACCEL_FONT_SIZE, GameHud.ACCEL_COLOR))
-	accel_row.add_child(KeyCap.new(GameHud.ACCEL_KEY, GameHud.ACCEL_COLOR))
+	guide.add_child(accel_row)
+	accel_row.add_child(UiParts.make_label(GameHud.ACCEL_TEXT, ACCEL_FONT_SIZE, Color.WHITE, UiParts.COLOR_FONT))
+	accel_row.add_child(KeyArrow.new(GameHud.ACCEL_KEY, GameHud.SPEED_COLOR))
 
 
 func _build_countdown_label() -> void:
-	_countdown_label = UiParts.make_centered_label("", COUNTDOWN_FONT_SIZE, COUNTDOWN_COLOR)
-	_countdown_label.add_theme_color_override("font_outline_color", UiParts.OUTLINE_COLOR)
-	_countdown_label.add_theme_constant_override("outline_size", COUNTDOWN_OUTLINE_SIZE)
+	_countdown_label = UiParts.make_centered_label("", COUNTDOWN_FONT_SIZE, COUNTDOWN_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_countdown_label, COUNTDOWN_OUTLINE_SIZE)
 	_countdown_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_countdown_label.pivot_offset_ratio = Vector2(0.5, 0.5)
 	add_child(_countdown_label)
 
 
 func _build_result_screen() -> void:
-	_result_dialog = _add_dialog("", RETRY_BUTTON_TEXT, RESULT_DIALOG_WIDTH)
+	var rank_font := FontVariation.new()
+	rank_font.base_font = UiParts.COLOR_FONT
+	rank_font.spacing_top = -RANK_TRIM_TOP
+	rank_font.spacing_bottom = -RANK_TRIM_BOTTOM
+	_rank_label = UiParts.make_centered_label("", RANK_FONT_SIZE, Color.WHITE, rank_font)
+	_result_dialog = _add_dialog(_rank_label, RETRY_BUTTON_TEXT, RESULT_DIALOG_WIDTH)
 	var vbox: VBoxContainer = _result_dialog.get_content()
 
-	_result_score_label = _add_centered_label(vbox, "", 54, UiParts.OUTLINE_COLOR)
+	_result_score_label = _add_centered_label(vbox, "", RESULT_SCORE_FONT_SIZE, UiParts.OUTLINE_COLOR, UiParts.NUMBER_FONT)
 
 	var stats_hbox := HBoxContainer.new()
 	stats_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_child(stats_hbox)
+	var stats_margin := MarginContainer.new()
+	stats_margin.add_theme_constant_override("margin_bottom", STATS_MARGIN_BOTTOM)
+	stats_margin.add_child(stats_hbox)
+	vbox.add_child(stats_margin)
 
 	_success_value_label = _add_result_stat(stats_hbox, "SUCCESS")
 	_miss_value_label = _add_result_stat(stats_hbox, "MISS")
@@ -173,8 +194,8 @@ func _build_result_screen() -> void:
 	_max_bpm_value_label = _add_result_stat(stats_hbox, "MAX BPM")
 
 
-func _add_dialog(title: String, button_text: String, min_width: float) -> ModalDialog:
-	var dialog := ModalDialog.new(title, button_text, min_width)
+func _add_dialog(title_label: Label, button_text: String, min_width: float) -> ModalDialog:
+	var dialog := ModalDialog.new(title_label, button_text, min_width)
 	dialog.confirmed.connect(func() -> void: start_requested.emit())
 	add_child(dialog)
 	return dialog
@@ -186,9 +207,9 @@ func _add_result_stat(parent: HBoxContainer, caption: String) -> Label:
 	stat_vbox.custom_minimum_size.x = STAT_MIN_WIDTH
 	parent.add_child(stat_vbox)
 
-	_add_centered_label(stat_vbox, caption, STAT_CAPTION_FONT_SIZE, SUB_TEXT_COLOR)
+	_add_centered_label(stat_vbox, caption, STAT_CAPTION_FONT_SIZE, UiParts.SUB_TEXT_COLOR, UiParts.POP_FONT)
 
-	return _add_centered_label(stat_vbox, "", STAT_VALUE_FONT_SIZE, UiParts.OUTLINE_COLOR)
+	return _add_centered_label(stat_vbox, "", STAT_VALUE_FONT_SIZE, UiParts.OUTLINE_COLOR, UiParts.POP_FONT)
 
 
 func _set_result_score(score: int) -> void:
@@ -208,9 +229,9 @@ func _make_preview(sex: ChickProfile.Sex, symbol: String, key: String, color: Co
 	preview.add_child(ch)
 	_preview_chicks.append(ch)
 
-	var key_cap := KeyCap.new(key, color)
-	key_cap.position = PREVIEW_KEY_POSITION
-	preview.add_child(key_cap)
+	var arrow := KeyArrow.new(key, color)
+	arrow.position = PREVIEW_ARROW_POSITION
+	preview.add_child(arrow)
 
 	var badge := SymbolBadge.new(symbol, color)
 	badge.position = PREVIEW_BADGE_POSITION
@@ -218,7 +239,7 @@ func _make_preview(sex: ChickProfile.Sex, symbol: String, key: String, color: Co
 	return preview
 
 
-func _add_centered_label(parent: Container, text: String, font_size: int, color: Color) -> Label:
-	var lbl := UiParts.make_centered_label(text, font_size, color)
+func _add_centered_label(parent: Container, text: String, font_size: int, color: Color, font: Font) -> Label:
+	var lbl := UiParts.make_centered_label(text, font_size, color, font)
 	parent.add_child(lbl)
 	return lbl

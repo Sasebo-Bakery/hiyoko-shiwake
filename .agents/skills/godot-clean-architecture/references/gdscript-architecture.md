@@ -56,6 +56,6 @@ extends Resource
 ## 5. 描画・入力・パフォーマンスの基本
 
 - ゲームプレイ入力は `_unhandled_input(event)` または入力アクション（`Input.is_action_just_pressed()` 等）で処理し、UI 入力と干渉しないようにする。
-- `_draw()` 内で日本語を描画する際、`ThemeDB.fallback_font` は文字化けするため、必ずプロジェクトの日本語フォントリソース（`preload("res://assets/kawaii_font.tres")`）を使用する。
+- `_draw()` で文字や記号を描画する際は、`ThemeDB.fallback_font` ではなく `UiParts` の役割別フォントを使用する（詳細は `AGENTS.md`）。
 - 頻繁に参照するシーンやフォントは `preload()` で事前読み込みし、`_process()` 内での毎フレーム検索や `load()` を避ける。
 - 文字列比較が頻繁な識別子（アクション名・状態名・ID）には `StringName`（`&"sort_male"`）を使用する。

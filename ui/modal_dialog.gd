@@ -14,19 +14,17 @@ const CARD_MARGIN: float = 28.0
 const CONTENT_SEPARATION: int = 18
 ## 画面上部の HUD と重ならないよう、画面中央から下げる量
 const CENTER_OFFSET_Y: float = 16.0
-const TITLE_FONT_SIZE: int = 36
 
-const BUTTON_COLOR: Color = Color(0.25, 0.70, 0.65)
+const BUTTON_COLOR: Color = Color(0.31, 0.27, 0.29)
 const BUTTON_SIZE: Vector2 = Vector2(240.0, 54.0)
 const BUTTON_RADIUS: int = 12
-const BUTTON_FONT_SIZE: int = 24
+const BUTTON_FONT_SIZE: int = 26
 
 var _content: VBoxContainer
-var _title_label: Label
 var _fade: Tween
 
 
-func _init(title: String, button_text: String, min_width: float) -> void:
+func _init(title_label: Label, button_text: String, min_width: float) -> void:
 	# 画面全体を覆い、表示中は背後の HUD へのマウス入力を遮る
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
@@ -51,21 +49,16 @@ func _init(title: String, button_text: String, min_width: float) -> void:
 	center.add_child(card)
 
 	# 中身がいつ追加されても決定ボタンが一番下になるよう、入れ物を分ける
-	var column := _make_column()
+	var column := UiParts.make_column(CONTENT_SEPARATION)
 	card.add_child(column)
-	_title_label = UiParts.make_centered_label(title, TITLE_FONT_SIZE, UiParts.OUTLINE_COLOR)
-	column.add_child(_title_label)
-	_content = _make_column()
+	column.add_child(title_label)
+	_content = UiParts.make_column(CONTENT_SEPARATION)
 	column.add_child(_content)
 	column.add_child(_make_button(button_text))
 
 
 func get_content() -> VBoxContainer:
 	return _content
-
-
-func set_title(title: String) -> void:
-	_title_label.text = title
 
 
 func open() -> void:
@@ -90,12 +83,6 @@ func _fade_to(alpha: float) -> void:
 	_fade.tween_property(self, "modulate:a", alpha, FADE_SEC)
 
 
-func _make_column() -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", CONTENT_SEPARATION)
-	return column
-
-
 func _make_button(text: String) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -103,6 +90,7 @@ func _make_button(text: String) -> Button:
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# キー操作は confirm アクションで受けるため、ボタンはフォーカスさせずクリックだけを受ける
 	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_override("font", UiParts.NUMBER_FONT)
 	button.add_theme_font_size_override("font_size", BUTTON_FONT_SIZE)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_stylebox_override("normal", UiParts.make_flat_style(BUTTON_COLOR, BUTTON_RADIUS))

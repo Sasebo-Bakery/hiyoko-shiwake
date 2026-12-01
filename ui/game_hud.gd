@@ -7,7 +7,8 @@ signal volume_changed(volume: float)
 
 const MALE_COLOR: Color = Color(0.20, 0.56, 0.84)
 const FEMALE_COLOR: Color = Color(0.88, 0.30, 0.54)
-const ACCEL_COLOR: Color = Color(0.52, 0.38, 0.80)
+## 速さに関わる表示（加速の枠と矢印・BPM の文字とゲージ）で共用する色
+const SPEED_COLOR: Color = Color(0.16, 0.58, 0.54)
 const MALE_SYMBOL: String = "♂"
 const FEMALE_SYMBOL: String = "♀"
 const ACCEL_TEXT: String = "Speed Up"
@@ -24,38 +25,54 @@ const LEGEND_SEPARATION: int = 8
 const LEGEND_CHICK_HOLDER_SIZE: Vector2 = Vector2(96.0, 84.0)
 const LEGEND_CHICK_POSITION: Vector2 = Vector2(58.0, 47.0)
 const LEGEND_CHICK_SCALE: float = 0.65
-const TIMER_PANEL_SIZE: Vector2 = Vector2(160.0, 66.0)
-const SCORE_PANEL_SIZE: Vector2 = Vector2(350.0, 134.0)
+const TIMER_PANEL_SIZE: Vector2 = Vector2(190.0, 78.0)
+const TIMER_FONT_SIZE: int = 36
+const TIMER_FORMAT: String = "%02d:%02d"
+## 数字の幅が変わってもタイマーが左右に揺れないよう、1 文字ごとに固定する幅
+const TIMER_DIGIT_WIDTH: float = 35.0
+const TIMER_COLON_WIDTH: float = 16.0
+## 残り時間がこの秒数以下になったら、タイマーの色を変える
+const TIMER_URGENT_SEC: float = 10.0
+const TIMER_URGENT_COLOR: Color = Color(1.0, 0.26, 0.36)
+const SCORE_PANEL_SIZE: Vector2 = Vector2(350.0, 140.0)
+const SCORE_PANEL_SEPARATION: int = 4
+const SCORE_CAPTION_FONT_SIZE: int = 14
+const SCORE_FONT_SIZE: int = 28
+const COMBO_FONT_SIZE: int = 26
+const COMBO_OUTLINE_SIZE: int = 8
+## オス・メス・速さの色と被らない色
+const COMBO_COLOR: Color = Color(1.0, 0.56, 0.18)
+const BPM_FONT_SIZE: int = 20
 const VOLUME_STEP: float = 0.05
 const VOLUME_SLIDER_WIDTH: float = 140.0
 const VOLUME_BAR_HEIGHT: float = 8.0
 const VOLUME_GRABBER_SIZE: int = 16
-const VOLUME_COLOR: Color = Color(0.32, 0.76, 0.72)
 const SPEAKER_ICON_SIZE: Vector2 = Vector2(24.0, 20.0)
 const SPEAKER_LINE_WIDTH: float = 2.5
 const BAR_BG_COLOR: Color = Color(0.92, 0.88, 0.86)
-const BPM_BAR_COLOR: Color = Color(1.0, 0.54, 0.72)
 const BPM_BAR_HEIGHT: float = 14.0
 ## シュートの差し込み口を除いた部分の中央（コンベアーのY座標からの距離）
 const MALE_CHUTE_BADGE_OFFSET_Y: float = -244.0
 const FEMALE_CHUTE_BADGE_OFFSET_Y: float = 224.0
-const KEY_ROW_HEIGHT: float = 28.0
+const KEY_ROW_HEIGHT: float = 36.0
 const KEY_ROW_SEPARATION: int = 8
-const ACCEL_FONT_SIZE: int = 20
+const ACCEL_FONT_SIZE: int = 36
 const ACCEL_BADGE_BG_COLOR: Color = Color(1.0, 1.0, 1.0, 0.94)
+const ACCEL_ACTIVE_BG_COLOR: Color = Color(0.54, 0.85, 0.82)
+const PANEL_BG_COLOR: Color = Color(1.0, 0.99, 0.97, 0.95)
 
 var _score_label: Label
 var _combo_label: Label
-var _timer_label: Label
+var _timer_row: HBoxContainer
+var _timer_chars: Array[Label] = []
 var _bpm_label: Label
 var _bpm_bar: ProgressBar
 var _male_chute_badge: SymbolBadge
 var _female_chute_badge: SymbolBadge
 var _accel_badge: PanelContainer
-var _accel_label: Label
+var _accel_arrow: KeyArrow
 
 var _combo_pop_scale: float = 1.0
-var _is_fever: bool = false
 var _is_accel_active: bool = false
 
 
@@ -73,7 +90,6 @@ func _process(delta: float) -> void:
 
 
 func reset_hud(config: GameConfig) -> void:
-	_is_fever = false
 	update_score_and_combo(0, 0, false)
 	update_timer(config.game_duration_sec)
 	update_speed(config.min_run_bpm, 0.0, false)
@@ -84,33 +100,21 @@ func update_score_and_combo(score: int, combo: int, bounce: bool) -> void:
 	if _score_label != null:
 		_score_label.text = "%d pt" % score
 	if _combo_label != null:
-		if combo >= 2:
-			_combo_label.visible = true
-			_combo_label.text = "%d COMBO!" % combo
-			_combo_label.add_theme_color_override(
-				"font_color",
-				Color(1.0, 0.34, 0.64) if _is_fever else Color(1.0, 0.56, 0.18)
-			)
-			if bounce:
-				_combo_pop_scale = 1.32
-		else:
-			_combo_label.visible = false
-
-
-func set_fever(fever: bool) -> void:
-	_is_fever = fever
+		_combo_label.visible = combo >= 2
+		_combo_label.text = "%d COMBO!" % combo
+		if bounce and _combo_label.visible:
+			_combo_pop_scale = 1.32
 
 
 func update_timer(remaining_sec: float) -> void:
 	var clamped: float = maxf(0.0, remaining_sec)
 	var mins: int = int(clamped) / 60
 	var secs: int = int(clamped) % 60
-	if _timer_label != null:
-		_timer_label.text = "%02d:%02d" % [mins, secs]
-		if clamped <= 10.0:
-			_timer_label.add_theme_color_override("font_color", Color(1.0, 0.26, 0.36))
-		else:
-			_timer_label.add_theme_color_override("font_color", UiParts.OUTLINE_COLOR)
+	if _timer_row != null:
+		var text: String = TIMER_FORMAT % [mins, secs]
+		for i: int in _timer_chars.size():
+			_timer_chars[i].text = text[i]
+		_timer_row.modulate = TIMER_URGENT_COLOR if clamped <= TIMER_URGENT_SEC else UiParts.OUTLINE_COLOR
 
 
 func update_speed(current_bpm: float, heat_ratio: float, is_advancing: bool) -> void:
@@ -121,14 +125,14 @@ func update_speed(current_bpm: float, heat_ratio: float, is_advancing: bool) -> 
 	_set_accel_active(is_advancing)
 
 
-## 加速キーを押している間だけ、加速バッジを塗りつぶす
+## 加速キーを押している間だけ、加速バッジの背景をミント色にする
 func _set_accel_active(active: bool) -> void:
 	if _accel_badge == null or active == _is_accel_active:
 		return
 	_is_accel_active = active
 	var style := _accel_badge.get_theme_stylebox(&"panel") as StyleBoxFlat
-	style.bg_color = ACCEL_COLOR if active else ACCEL_BADGE_BG_COLOR
-	_accel_label.add_theme_color_override("font_color", Color.WHITE if active else ACCEL_COLOR)
+	style.bg_color = ACCEL_ACTIVE_BG_COLOR if active else ACCEL_BADGE_BG_COLOR
+	_accel_arrow.self_modulate = UiParts.OUTLINE_COLOR if active else SPEED_COLOR
 
 
 func _position_chute_badges(config: GameConfig) -> void:
@@ -143,13 +147,12 @@ func _center_badge(badge: SymbolBadge, center: Vector2) -> void:
 
 func _build_ui() -> void:
 	# --- 1. 左上：オス・メスの見本と操作キー／加速キー ---
-	var legend_panel := _make_card_panel(Color(1.0, 0.99, 0.96, 0.94), Color(0.94, 0.76, 0.64))
+	var legend_panel := _make_card_panel()
 	legend_panel.position = HUD_MARGIN
 	legend_panel.custom_minimum_size.x = LEGEND_PANEL_WIDTH
 	add_child(legend_panel)
 
-	var legend_vbox := VBoxContainer.new()
-	legend_vbox.add_theme_constant_override("separation", LEGEND_SEPARATION)
+	var legend_vbox := UiParts.make_column(LEGEND_SEPARATION)
 	legend_panel.add_child(legend_vbox)
 
 	var legend_hbox := HBoxContainer.new()
@@ -161,23 +164,26 @@ func _build_ui() -> void:
 	legend_vbox.add_child(_accel_badge)
 
 	# --- 2. 上中央：タイマー ---
-	var timer_panel := _make_card_panel(Color(1.0, 0.99, 0.97, 0.95), Color(1.0, 0.68, 0.78))
+	var timer_panel := _make_card_panel()
 	timer_panel.position = Vector2((SCREEN_WIDTH - TIMER_PANEL_SIZE.x) * 0.5, HUD_MARGIN.y)
 	timer_panel.custom_minimum_size = TIMER_PANEL_SIZE
 	add_child(timer_panel)
 
-	_timer_label = UiParts.make_label("00:00", 36, UiParts.OUTLINE_COLOR)
-	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	timer_panel.add_child(_timer_label)
+	_timer_row = UiParts.make_centered_row(0)
+	timer_panel.add_child(_timer_row)
+	for character: String in TIMER_FORMAT % [0, 0]:
+		var label := UiParts.make_centered_label(character, TIMER_FONT_SIZE, Color.WHITE, UiParts.NUMBER_FONT)
+		label.custom_minimum_size.x = TIMER_COLON_WIDTH if character == ":" else TIMER_DIGIT_WIDTH
+		_timer_row.add_child(label)
+		_timer_chars.append(label)
 
 	# --- 3. 右上：音量バー／スコア・コンボ／BPMメーター ---
-	var right_panel := _make_card_panel(Color(1.0, 0.99, 0.97, 0.95), Color(0.54, 0.85, 0.82))
+	var right_panel := _make_card_panel()
 	right_panel.position = Vector2(SCREEN_WIDTH - HUD_MARGIN.x - SCORE_PANEL_SIZE.x, HUD_MARGIN.y)
 	right_panel.custom_minimum_size = SCORE_PANEL_SIZE
 	add_child(right_panel)
 
-	var right_vbox := VBoxContainer.new()
-	right_vbox.add_theme_constant_override("separation", 4)
+	var right_vbox := UiParts.make_column(SCORE_PANEL_SEPARATION)
 	right_panel.add_child(right_vbox)
 
 	right_vbox.add_child(_make_volume_row())
@@ -185,19 +191,32 @@ func _build_ui() -> void:
 	var score_row := HBoxContainer.new()
 	right_vbox.add_child(score_row)
 
-	score_row.add_child(UiParts.make_label("SCORE", 14, Color(0.55, 0.38, 0.45)))
+	score_row.add_child(UiParts.make_label("SCORE", SCORE_CAPTION_FONT_SIZE, UiParts.SUB_TEXT_COLOR, UiParts.TEXT_FONT))
 
-	_score_label = UiParts.make_label("0 pt", 28, UiParts.OUTLINE_COLOR)
-	_score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_score_label = UiParts.make_label("0 pt", SCORE_FONT_SIZE, UiParts.OUTLINE_COLOR, UiParts.NUMBER_FONT)
 	score_row.add_child(_score_label)
 
-	_combo_label = UiParts.make_label("0 COMBO!", 21, Color(1.0, 0.56, 0.18))
-	_combo_label.pivot_offset = Vector2(55.0, 14.0)
-	_combo_label.visible = false
-	score_row.add_child(_combo_label)
+	# スコアの桁が増えてもはみ出さないよう、コンボは BPM と同じ段の右側に置く
+	var speed_row := HBoxContainer.new()
+	right_vbox.add_child(speed_row)
 
-	_bpm_label = UiParts.make_label("BPM", 14, Color(0.32, 0.58, 0.62))
-	right_vbox.add_child(_bpm_label)
+	_bpm_label = UiParts.make_label("BPM", BPM_FONT_SIZE, SPEED_COLOR, UiParts.POP_FONT)
+	speed_row.add_child(_bpm_label)
+
+	# コンテナは並べ直すときに子の拡大率を 1 に戻すため、コンボは間に枠を挟んで拡大する
+	var combo_holder := Control.new()
+	combo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combo_holder.custom_minimum_size.y = UiParts.POP_FONT.get_height(COMBO_FONT_SIZE)
+	combo_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	speed_row.add_child(combo_holder)
+
+	_combo_label = UiParts.make_label("", COMBO_FONT_SIZE, COMBO_COLOR, UiParts.POP_FONT)
+	UiParts.add_outline(_combo_label, COMBO_OUTLINE_SIZE)
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_combo_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 拡大してもパネルからはみ出さないよう、右端を基準にする
+	_combo_label.pivot_offset_ratio = Vector2(1.0, 0.5)
+	combo_holder.add_child(_combo_label)
 
 	_bpm_bar = ProgressBar.new()
 	_bpm_bar.min_value = 0.0
@@ -205,7 +224,7 @@ func _build_ui() -> void:
 	_bpm_bar.show_percentage = false
 	_bpm_bar.custom_minimum_size = Vector2(0.0, BPM_BAR_HEIGHT)
 	_bpm_bar.add_theme_stylebox_override("background", _make_bar_style(BAR_BG_COLOR, BPM_BAR_HEIGHT))
-	_bpm_bar.add_theme_stylebox_override("fill", _make_bar_style(BPM_BAR_COLOR, BPM_BAR_HEIGHT))
+	_bpm_bar.add_theme_stylebox_override("fill", _make_bar_style(SPEED_COLOR, BPM_BAR_HEIGHT))
 	right_vbox.add_child(_bpm_bar)
 
 	# --- 4. 上下のシュートの丸バッジ（上＝オス、下＝メス） ---
@@ -215,11 +234,11 @@ func _build_ui() -> void:
 	add_child(_female_chute_badge)
 
 
-## 操作の内容（丸バッジまたは文字）とキーの絵を横に並べた操作表示
-func _make_key_row(action: Control, key: String, color: Color) -> HBoxContainer:
+## 操作の内容（丸バッジまたは文字）と矢印を横に並べた操作表示
+func _make_key_row(action: Control, arrow: KeyArrow) -> HBoxContainer:
 	var row := UiParts.make_centered_row(KEY_ROW_SEPARATION)
 	row.add_child(action)
-	row.add_child(KeyCap.new(key, color, KEY_ROW_HEIGHT))
+	row.add_child(arrow)
 	return row
 
 
@@ -227,7 +246,7 @@ func _make_legend_item(sex: ChickProfile.Sex, symbol: String, key: String, color
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	vbox.add_child(_make_key_row(SymbolBadge.new(symbol, color, KEY_ROW_HEIGHT), key, color))
+	vbox.add_child(_make_key_row(SymbolBadge.new(symbol, color, KEY_ROW_HEIGHT), KeyArrow.new(key, color, KEY_ROW_HEIGHT)))
 
 	var icon_holder := Control.new()
 	icon_holder.custom_minimum_size = LEGEND_CHICK_HOLDER_SIZE
@@ -255,7 +274,7 @@ func _make_volume_row() -> HBoxContainer:
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.custom_minimum_size.x = VOLUME_SLIDER_WIDTH
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fill_style := _make_bar_style(VOLUME_COLOR, VOLUME_BAR_HEIGHT)
+	var fill_style := _make_bar_style(UiParts.OUTLINE_COLOR, VOLUME_BAR_HEIGHT)
 	slider.add_theme_stylebox_override("slider", _make_bar_style(BAR_BG_COLOR, VOLUME_BAR_HEIGHT))
 	slider.add_theme_stylebox_override("grabber_area", fill_style)
 	slider.add_theme_stylebox_override("grabber_area_highlight", fill_style)
@@ -305,13 +324,14 @@ func _make_bar_style(color: Color, height: float) -> StyleBoxFlat:
 
 
 func _make_accel_badge() -> PanelContainer:
-	_accel_label = UiParts.make_label(ACCEL_TEXT, ACCEL_FONT_SIZE, ACCEL_COLOR)
-	var badge := _make_card_panel(ACCEL_BADGE_BG_COLOR, ACCEL_COLOR)
-	badge.add_child(_make_key_row(_accel_label, ACCEL_KEY, ACCEL_COLOR))
+	var label := UiParts.make_label(ACCEL_TEXT, ACCEL_FONT_SIZE, Color.WHITE, UiParts.COLOR_FONT)
+	_accel_arrow = KeyArrow.new(ACCEL_KEY, SPEED_COLOR, KEY_ROW_HEIGHT)
+	var badge := _make_card_panel(ACCEL_BADGE_BG_COLOR, SPEED_COLOR)
+	badge.add_child(_make_key_row(label, _accel_arrow))
 	return badge
 
 
-func _make_card_panel(bg_col: Color, border_col: Color) -> PanelContainer:
+func _make_card_panel(bg_col: Color = PANEL_BG_COLOR, border_col: Color = UiParts.OUTLINE_COLOR) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := UiParts.make_flat_style(bg_col, 16)
