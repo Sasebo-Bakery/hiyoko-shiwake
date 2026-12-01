@@ -1,13 +1,13 @@
 class_name GameHud
 extends Control
-## プレイ中のHUD（オス・メスの見本と操作キー・残り時間・音量バー・スコア・コンボ・BPMゲージ・シュートの丸バッジ）
+## プレイ中のHUD（オス・メスの見本と操作キー・加速表示・残り時間・音量バー・スコア・コンボ・BPMゲージ・シュートの丸バッジ）
 ## ゲームロジックを一切持たず、Mainからの更新メソッド呼び出しと音量操作の通知のみを担当する。
 
 signal volume_changed(volume: float)
 
 const MALE_COLOR: Color = Color(0.20, 0.56, 0.84)
 const FEMALE_COLOR: Color = Color(0.88, 0.30, 0.54)
-## 速さに関わる表示（加速の枠と矢印・BPM の文字とゲージ）で共用する色
+## 速さに関わる表示（加速の矢印と流れる「＞」・BPM の文字とゲージ）で共用する色
 const SPEED_COLOR: Color = Color(0.16, 0.58, 0.54)
 const MALE_SYMBOL: String = "♂"
 const FEMALE_SYMBOL: String = "♀"
@@ -16,12 +16,15 @@ const ACCEL_TEXT: String = "Speed Up"
 const MALE_KEY: String = "↑"
 const FEMALE_KEY: String = "↓"
 const ACCEL_KEY: String = "→"
+const GRAYSCALE_SHADER: Shader = preload("res://ui/grayscale.gdshader")
 
 const SCREEN_WIDTH: float = 1280.0
 const HUD_MARGIN: Vector2 = Vector2(18.0, 14.0)
 ## 開始ダイアログと重ならない幅
 const LEGEND_PANEL_WIDTH: float = 290.0
-const LEGEND_SEPARATION: int = 8
+## 枠の高さを変えずに記号と矢印だけを下げるため、上の余白を広げた分、ひよことの間隔を詰める
+const LEGEND_MARGIN_TOP: float = 12.0
+const LEGEND_ITEM_SEPARATION: int = 0
 const LEGEND_CHICK_HOLDER_SIZE: Vector2 = Vector2(96.0, 84.0)
 const LEGEND_CHICK_POSITION: Vector2 = Vector2(58.0, 47.0)
 const LEGEND_CHICK_SCALE: float = 0.65
@@ -56,9 +59,12 @@ const MALE_CHUTE_BADGE_OFFSET_Y: float = -244.0
 const FEMALE_CHUTE_BADGE_OFFSET_Y: float = 224.0
 const KEY_ROW_HEIGHT: float = 36.0
 const KEY_ROW_SEPARATION: int = 8
-const ACCEL_FONT_SIZE: int = 36
-const ACCEL_BADGE_BG_COLOR: Color = Color(1.0, 1.0, 1.0, 0.94)
-const ACCEL_ACTIVE_BG_COLOR: Color = Color(0.54, 0.85, 0.82)
+const ACCEL_FONT_SIZE: int = 44
+const ACCEL_ARROW_SIZE: float = 48.0
+const ACCEL_ROW_SEPARATION: int = 14
+## 加速表示の中心（判定枠のX座標・コンベアーのY座標からの距離）。ひよこと重ならず、開始ダイアログの裏に隠れる位置
+const ACCEL_ROW_OFFSET: Vector2 = Vector2(-294.0, -225.0)
+const PANEL_MARGIN_TOP: float = 8.0
 const PANEL_BG_COLOR: Color = Color(1.0, 0.99, 0.97, 0.95)
 
 var _score_label: Label
@@ -69,11 +75,13 @@ var _bpm_label: Label
 var _bpm_bar: ProgressBar
 var _male_chute_badge: SymbolBadge
 var _female_chute_badge: SymbolBadge
-var _accel_badge: PanelContainer
+var _accel_row: HBoxContainer
+var _accel_label: Label
 var _accel_arrow: KeyArrow
+var _accel_chevrons: AccelChevrons
+var _accel_idle_material: ShaderMaterial
 
 var _combo_pop_scale: float = 1.0
-var _is_accel_active: bool = false
 
 
 func _ready() -> void:
@@ -92,8 +100,8 @@ func _process(delta: float) -> void:
 func reset_hud(config: GameConfig) -> void:
 	update_score_and_combo(0, 0, false)
 	update_timer(config.game_duration_sec)
-	update_speed(config.min_run_bpm, 0.0, false)
-	_position_chute_badges(config)
+	update_speed(config.min_run_bpm, 0.0, false, 0.0)
+	_position_stage_parts(config)
 
 
 func update_score_and_combo(score: int, combo: int, bounce: bool) -> void:
@@ -117,51 +125,48 @@ func update_timer(remaining_sec: float) -> void:
 		_timer_row.modulate = TIMER_URGENT_COLOR if clamped <= TIMER_URGENT_SEC else UiParts.OUTLINE_COLOR
 
 
-func update_speed(current_bpm: float, heat_ratio: float, is_advancing: bool) -> void:
+func update_speed(current_bpm: float, heat_ratio: float, is_advancing: bool, belt_beat_pos: float) -> void:
 	if _bpm_label != null:
 		_bpm_label.text = "BPM %d" % int(roundf(current_bpm))
 	if _bpm_bar != null:
 		_bpm_bar.value = heat_ratio * 100.0
-	_set_accel_active(is_advancing)
+	_update_accel_row(is_advancing, belt_beat_pos)
 
 
-## 加速キーを押している間だけ、加速バッジの背景をミント色にする
-func _set_accel_active(active: bool) -> void:
-	if _accel_badge == null or active == _is_accel_active:
+## 加速中だけ文字をカラーにし、矢印の代わりに拍に合わせて「＞」を流す
+func _update_accel_row(is_advancing: bool, belt_beat_pos: float) -> void:
+	if _accel_row == null:
 		return
-	_is_accel_active = active
-	var style := _accel_badge.get_theme_stylebox(&"panel") as StyleBoxFlat
-	style.bg_color = ACCEL_ACTIVE_BG_COLOR if active else ACCEL_BADGE_BG_COLOR
-	_accel_arrow.self_modulate = UiParts.OUTLINE_COLOR if active else SPEED_COLOR
+	_accel_label.material = null if is_advancing else _accel_idle_material
+	_accel_arrow.visible = not is_advancing
+	_accel_chevrons.visible = is_advancing
+	_accel_chevrons.set_beat_pos(belt_beat_pos)
 
 
-func _position_chute_badges(config: GameConfig) -> void:
-	_center_badge(_male_chute_badge, Vector2(config.judge_zone_x, config.conveyor_y + MALE_CHUTE_BADGE_OFFSET_Y))
-	_center_badge(_female_chute_badge, Vector2(config.judge_zone_x, config.conveyor_y + FEMALE_CHUTE_BADGE_OFFSET_Y))
+## コンベアーの位置に合わせて、シュートの丸バッジと加速表示を置く
+func _position_stage_parts(config: GameConfig) -> void:
+	var judge_pos := Vector2(config.judge_zone_x, config.conveyor_y)
+	_center_control(_male_chute_badge, judge_pos + Vector2(0.0, MALE_CHUTE_BADGE_OFFSET_Y))
+	_center_control(_female_chute_badge, judge_pos + Vector2(0.0, FEMALE_CHUTE_BADGE_OFFSET_Y))
+	_center_control(_accel_row, judge_pos + ACCEL_ROW_OFFSET)
 
 
-func _center_badge(badge: SymbolBadge, center: Vector2) -> void:
-	if badge != null:
-		badge.position = center - badge.custom_minimum_size * 0.5
+func _center_control(control: Control, center: Vector2) -> void:
+	if control != null:
+		control.position = center - control.get_combined_minimum_size() * 0.5
 
 
 func _build_ui() -> void:
-	# --- 1. 左上：オス・メスの見本と操作キー／加速キー ---
-	var legend_panel := _make_card_panel()
+	# --- 1. 左上：オス・メスの見本と操作キー ---
+	var legend_panel := _make_card_panel(LEGEND_MARGIN_TOP)
 	legend_panel.position = HUD_MARGIN
 	legend_panel.custom_minimum_size.x = LEGEND_PANEL_WIDTH
 	add_child(legend_panel)
 
-	var legend_vbox := UiParts.make_column(LEGEND_SEPARATION)
-	legend_panel.add_child(legend_vbox)
-
 	var legend_hbox := HBoxContainer.new()
-	legend_vbox.add_child(legend_hbox)
+	legend_panel.add_child(legend_hbox)
 	legend_hbox.add_child(_make_legend_item(ChickProfile.Sex.MALE, MALE_SYMBOL, MALE_KEY, MALE_COLOR))
 	legend_hbox.add_child(_make_legend_item(ChickProfile.Sex.FEMALE, FEMALE_SYMBOL, FEMALE_KEY, FEMALE_COLOR))
-
-	_accel_badge = _make_accel_badge()
-	legend_vbox.add_child(_accel_badge)
 
 	# --- 2. 上中央：タイマー ---
 	var timer_panel := _make_card_panel()
@@ -233,17 +238,21 @@ func _build_ui() -> void:
 	_female_chute_badge = SymbolBadge.new(FEMALE_SYMBOL, FEMALE_COLOR)
 	add_child(_female_chute_badge)
 
+	# --- 5. オスのシュートの左：加速表示 ---
+	_accel_row = _make_accel_row()
+	add_child(_accel_row)
 
-## 操作の内容（丸バッジまたは文字）と矢印を横に並べた操作表示
-func _make_key_row(action: Control, arrow: KeyArrow) -> HBoxContainer:
-	var row := UiParts.make_centered_row(KEY_ROW_SEPARATION)
+
+## 操作の内容（丸バッジまたは文字）とキーの表示を横に並べた操作表示
+func _make_key_row(action: Control, key: Control, separation: int = KEY_ROW_SEPARATION) -> HBoxContainer:
+	var row := UiParts.make_centered_row(separation)
 	row.add_child(action)
-	row.add_child(arrow)
+	row.add_child(key)
 	return row
 
 
 func _make_legend_item(sex: ChickProfile.Sex, symbol: String, key: String, color: Color) -> VBoxContainer:
-	var vbox := VBoxContainer.new()
+	var vbox := UiParts.make_column(LEGEND_ITEM_SEPARATION)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	vbox.add_child(_make_key_row(SymbolBadge.new(symbol, color, KEY_ROW_HEIGHT), KeyArrow.new(key, color, KEY_ROW_HEIGHT)))
@@ -323,23 +332,31 @@ func _make_bar_style(color: Color, height: float) -> StyleBoxFlat:
 	return style
 
 
-func _make_accel_badge() -> PanelContainer:
-	var label := UiParts.make_label(ACCEL_TEXT, ACCEL_FONT_SIZE, Color.WHITE, UiParts.COLOR_FONT)
-	_accel_arrow = KeyArrow.new(ACCEL_KEY, SPEED_COLOR, KEY_ROW_HEIGHT)
-	var badge := _make_card_panel(ACCEL_BADGE_BG_COLOR, SPEED_COLOR)
-	badge.add_child(_make_key_row(label, _accel_arrow))
-	return badge
+func _make_accel_row() -> HBoxContainer:
+	_accel_idle_material = ShaderMaterial.new()
+	_accel_idle_material.shader = GRAYSCALE_SHADER
+	_accel_label = UiParts.make_label(ACCEL_TEXT, ACCEL_FONT_SIZE, Color.WHITE, UiParts.COLOR_FONT)
+
+	# 矢印と「＞」を切り替えても文字が動かないよう、幅の広い「＞」に合わせた枠に重ねて置く
+	_accel_chevrons = AccelChevrons.new(SPEED_COLOR)
+	_accel_arrow = KeyArrow.new(ACCEL_KEY, SPEED_COLOR, ACCEL_ARROW_SIZE)
+	_accel_arrow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var key_holder := MarginContainer.new()
+	key_holder.custom_minimum_size = _accel_chevrons.custom_minimum_size
+	key_holder.add_child(_accel_chevrons)
+	key_holder.add_child(_accel_arrow)
+	return _make_key_row(_accel_label, key_holder, ACCEL_ROW_SEPARATION)
 
 
-func _make_card_panel(bg_col: Color = PANEL_BG_COLOR, border_col: Color = UiParts.OUTLINE_COLOR) -> PanelContainer:
+func _make_card_panel(margin_top: float = PANEL_MARGIN_TOP) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := UiParts.make_flat_style(bg_col, 16)
-	sb.border_color = border_col
+	var sb := UiParts.make_flat_style(PANEL_BG_COLOR, 16)
+	sb.border_color = UiParts.OUTLINE_COLOR
 	sb.set_border_width_all(3)
 	sb.content_margin_left = 12.0
 	sb.content_margin_right = 12.0
-	sb.content_margin_top = 8.0
+	sb.content_margin_top = margin_top
 	sb.content_margin_bottom = 8.0
 	panel.add_theme_stylebox_override("panel", sb)
 	return panel
