@@ -9,21 +9,20 @@ enum Sex {
 
 enum HeadAccessory {
 	NONE,
-	STRAWBERRY_BERET,
-	MINI_CROWN,
-	RIBBON_HEADBAND,
+	CAT_EARS,
+	BERET,
 }
 
 enum TailAccessory {
 	NONE,
-	FRILL_PANTS,
-	POLKA_BOW,
+	ROUND_COVER,
+	FAN_COVER,
 }
 
 enum WingAccessory {
 	NONE,
-	FRILL_CAPE,
-	CANDY_POUCH,
+	MUSCLE_ARM,
+	BRIEFCASE,
 }
 
 @export var sex: Sex = Sex.MALE

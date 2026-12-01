@@ -49,20 +49,26 @@ func create_profile(elapsed_sec: float, config: GameConfig) -> ChickProfile:
 	# ウェーブに応じた装飾数決定（最大2箇所まで＝必ず1特徴は視認可能）
 	var hide_count: int = _roll_hide_count(elapsed_sec, config)
 	if hide_count > 0:
-		# TODO: 頭装飾・追加の尻尾装飾アセットが完成したら 0=HEAD や追加候補を戻す
-		var slots: Array[int] = [1, 2] # 1=TAIL, 2=WING（頭装飾は未完成のため除外）
+		var slots: Array[int] = [0, 1, 2] # 0=HEAD, 1=TAIL, 2=WING
 		slots.shuffle()
 		for i: int in range(mini(hide_count, slots.size())):
 			match slots[i]:
+				0:
+					var head_choices: Array[ChickProfile.HeadAccessory] = [
+						ChickProfile.HeadAccessory.CAT_EARS,
+						ChickProfile.HeadAccessory.BERET,
+					]
+					p.head_accessory = head_choices[_rng.randi_range(0, head_choices.size() - 1)]
 				1:
 					var tail_choices: Array[ChickProfile.TailAccessory] = [
-						ChickProfile.TailAccessory.FRILL_PANTS,
+						ChickProfile.TailAccessory.ROUND_COVER,
+						ChickProfile.TailAccessory.FAN_COVER,
 					]
 					p.tail_accessory = tail_choices[_rng.randi_range(0, tail_choices.size() - 1)]
 				2:
 					var wing_choices: Array[ChickProfile.WingAccessory] = [
-						ChickProfile.WingAccessory.FRILL_CAPE,
-						ChickProfile.WingAccessory.CANDY_POUCH,
+						ChickProfile.WingAccessory.MUSCLE_ARM,
+						ChickProfile.WingAccessory.BRIEFCASE,
 					]
 					p.wing_accessory = wing_choices[_rng.randi_range(0, wing_choices.size() - 1)]
 
