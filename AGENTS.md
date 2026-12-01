@@ -28,8 +28,11 @@
   - `belt_advance`: `Right`, `D`
   - `sort_male`: `Up`, `W`
   - `sort_female`: `Down`, `S`
-- **日本語フォント**: `res://assets/kawaii_font.tres`（`SystemFont`）および `res://assets/kawaii_theme.tres` をプロジェクト標準テーマに設定済み。
-  - **注意**: `_draw()` で日本語を描画する際、`ThemeDB.fallback_font` を使うと日本語が文字化け（豆腐）するため、必ず `preload("res://assets/kawaii_font.tres")` を使用すること。
+  - `confirm`: `Enter`, テンキー `Enter`, `Space`（開始・リトライ。`Esc` はブラウザのフルスクリーン解除と重なるため割り当てない）
+  - `restart`: `R`（カウントダウン中・プレイ中だけ、カウントダウンからやり直す）
+- **画面の文字**: 英語と記号（`♂` / `♀` 等）だけを使い、日本語は表示しない。オス・メスは `SymbolBadge` の丸い記号で表す。仕分けと加速の操作キーは `KeyCap` の絵で、矢印キーだけを表示する。仕分け結果は文字を出さず、音・エフェクト・ひよこの動きで伝える。
+- **フォント**: `res://assets/kawaii_font.tres`（`SystemFont`）および `res://assets/kawaii_theme.tres` をプロジェクト標準テーマに設定済み。
+  - **注意**: `_draw()` で文字や記号を描画する際は、`ThemeDB.fallback_font` ではなく `preload("res://assets/kawaii_font.tres")` を使用すること。
 
 ---
 
@@ -39,23 +42,26 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 
 | パス | クラス | 単一責務 |
 | --- | --- | --- |
-| `data/game_config.gd` | `GameConfig` | 速度・BPM・時間・判定幅・スコア・ランク・ウェーブ等の調整パラメータ `Resource` と、そこから決まる値（加減速量・1 匹の得点・ランク等）の計算 |
-| `data/default_game_config.tres` | — | `むずかしい` モードのプリセット |
-| `data/easy_game_config.tres` | — | `かんたん` モードのプリセット（装飾なし・加速とミス時の減速は `むずかしい` の半分） |
+| `data/game_config.gd` | `GameConfig` | 速度・BPM・時間・判定幅・スコア・ランク・ウェーブ等の調整パラメータ `Resource` と、そこから決まる値（1 匹の得点・ランク等）の計算 |
+| `data/default_game_config.tres` | — | ゲームで使う設定値 |
 | `data/chick_profile.gd` | `ChickProfile` | ひよこ 1 体の性別・装飾・色味と公平性チェック (`is_fair()`) |
 | `entities/chick/chick.gd` | `Chick` | ひよこ 1 体の状態・kawaii ベクター描画・ビート揺れ・飛行演出 |
 | `systems/spawner/chick_spawner.gd` | `ChickSpawner` | 経過時間と `GameConfig` に応じた公平な `ChickProfile` 生成 |
 | `systems/conveyor/conveyor_system.gd` | `ConveyorSystem` | ベルト加減速、ビート座標 (`_belt_beat_pos`)、ひよこ隊列、判定枠・上下シュート描画 |
 | `systems/rhythm_audio/synth_sound_bank.gd` | `SynthSoundBank` | ミス効果音のプロシージャル `AudioStreamWAV` 生成（後で実音源へ差し替え前提） |
-| `systems/rhythm_audio/rhythm_audio_system.gd` | `RhythmAudioSystem` | ベルト拍に同期した BGM ループ再生（タイムストレッチ・フィーバーレイヤー重ね）とコンボ段階別の鳴き声再生 |
+| `systems/rhythm_audio/rhythm_audio_system.gd` | `RhythmAudioSystem` | ベルト拍に同期した BGM ループ再生（タイムストレッチ・フィーバーレイヤー重ね）、コンボ段階別の鳴き声再生、全体の音量設定 |
 | `assets/audio/hiyoko_shiwake_bgm.ogg` | — | 通常 BGM 音源（Ogg Vorbis、98 BPM・カノン進行 8 小節ちょうどに切り詰め、インポート設定 `loop=true`） |
 | `assets/audio/hiyoko_shiwake_bgm_fever.ogg` | — | フィーバー中に重ねるドラム＋バックシンセのレイヤー（テンポ・長さ・頭出しは通常 BGM と同一） |
 | `assets/audio/chirps/{male,female}_N.wav` | — | オス／メスの仕分け鳴き声（コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
-| `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪・ポップテキスト描画（ヒットストップ中も動く） |
-| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本・タイマー・難易度・スコア・コンボ・BPM ゲージ・音の ON/OFF ボタン・仕分けと加速の操作バッジ） |
-| `ui/overlay_screens.gd` | `OverlayScreens` | タイトル画面（モード選択）とリザルト画面（モード・ランク・スコア・成績・即リトライ） |
-| `main/main.gd` | `Main` | ルート調停（セッション状態、スコア集計、コンボ/フィーバー管理、ヒットストップ、画面振動） |
+| `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪の描画（ヒットストップ中も動く） |
+| `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（オス・メスの見本と仕分け・加速キー、タイマー、スコア、コンボ、BPM ゲージ、音量バー、上下のシュートの `♂` / `♀`） |
+| `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する輪郭線の色と、小さな部品（ラベル・中央揃えの横並び・単色の角丸・見本ひよこ）の作成関数 |
+| `ui/key_cap.gd` | `KeyCap` | 仕分け・加速キーの絵（HUD・開始ダイアログで共用） |
+| `ui/symbol_badge.gd` | `SymbolBadge` | `♂` / `♀` の丸いバッジ（HUD・ダイアログで共用） |
+| `ui/modal_dialog.gd` | `ModalDialog` | 開始・リザルト共用のダイアログ（暗幕・白いカード・見出し・決定ボタン・開閉のフェード）。表示中は背後の HUD へのマウス入力を遮る |
+| `ui/overlay_screens.gd` | `OverlayScreens` | 開始ダイアログとリザルトの中身（オス・メスの見本と操作／ランク・スコア・成績・即リトライ）、カウントダウン、画面の切り替え |
+| `main/main.gd` | `Main` | ルート調停（セッション状態、拍に合わせたカウントダウンの進行、スコア集計、コンボ/フィーバー管理、ヒットストップ、画面振動） |
 
 ### ノード間通信（Call Down, Signal Up）
 
@@ -64,8 +70,8 @@ Main (Orchestrator)
  ├── calls down ──▶ ConveyorSystem ──signals──▶ chick_missed / speed_updated
  ├── calls down ──▶ RhythmAudioSystem
  ├── calls down ──▶ PopEffectLayer
- ├── calls down ──▶ GameHud        ──signals──▶ mute_toggled
- └── calls down ──▶ OverlayScreens ──signals──▶ start_requested / retry_requested / title_requested
+ ├── calls down ──▶ GameHud        ──signals──▶ volume_changed
+ └── calls down ──▶ OverlayScreens ──signals──▶ start_requested
 ```
 
 ---
@@ -101,10 +107,9 @@ Main (Orchestrator)
 
 ## 5. 機能追加・変更のレシピ
 
-### A. 難易度プリセット・パラメータを調整／追加したいとき
+### A. ゲームパラメータを調整／追加したいとき
 1. 新パラメータが必要なら `data/game_config.gd` に `@export` を追加する。
-2. `data/default_game_config.tres` と `data/easy_game_config.tres` に値を反映する（新プリセットを作る場合は `.tres` を追加し、`main/main.tscn` から注入）。
-   - 加速量・ミス時減速量（`accel_bpm_per_sec` / `miss_bpm_penalty`）は、かんたんが `speed_change_source` でむずかしいを参照し `speed_change_scale` 倍するため、むずかしい側だけ変えればよい。値は `get_accel_bpm_per_sec()` / `get_miss_bpm_penalty()` で読む。
+2. `data/default_game_config.tres` に値を反映する。
 3. `docs/game_design.md` のパラメータ表も同期更新する。
 
 ### B. ひよこの新しい装飾・特徴を追加したいとき
@@ -117,7 +122,7 @@ Main (Orchestrator)
 - **BGM**: `RhythmAudioSystem.bgm_stream`（フィーバーレイヤーは `bgm_fever_layer_stream`）/ `bgm_source_bpm` を差し替える。2 本は `AudioStreamSynchronized` で同期再生するため、テンポ・長さ・頭出しを揃える。音源は「先頭＝1 小節目の頭」「長さ＝`BGM_LOOP_BARS` 小節ちょうど（末尾の残響はカット）」の Ogg Vorbis にし、インポート設定で `loop=true` にする。キーやコード進行を変える場合は鳴き声の音程も見直す。
 - **鳴き声**: `assets/audio/chirps/{male,female}_N.wav` を差し替える。`RhythmAudioSystem` は `_0` から存在する番号まで順に読み込むため、段階数を変えてもコード変更は不要。
 - **ミス効果音**: `SynthSoundBank` は `AudioStreamWAV` プロパティを提供する構造になっている。本番 `.wav` / `.ogg` へ切り替える際は、`SynthSoundBank`（または `RhythmAudioSystem`）のストリーム参照先を `AudioStream` リソースへ差し替えるだけで他システムを変更せず移行できる。
-- **グラフィック**: `Chick` の `_draw()` を `Sprite2D` / `AnimatedSprite2D` / パーツレイヤー構成に置き換えても、`setup()`, `pulse_beat()`, `launch_sorted()`, `hold_pose()`, `launch_drop_off()` の公開インターフェースを維持すれば `ConveyorSystem` や `Main` の変更は不要。
+- **グラフィック**: `Chick` の `_draw()` を `Sprite2D` / `AnimatedSprite2D` / パーツレイヤー構成に置き換えても、`setup()`, `pulse_beat()`, `launch_sorted()`, `hold_pose()`, `launch_drop_off()` の公開インターフェースを維持すれば `ConveyorSystem` や `Main` の変更は不要。`Chick` は UI の見本にも使うため、パーツの重ね順は `z_index` ではなく子ノードの順番で決める。
 
 ### D. 仕様・UI を追加したときのドキュメント更新ルール
 - ルール・操作・パラメータ・ファイル構成を変更したら、必要に応じて `README.md`、`AGENTS.md`、`docs/game_design.md` も同じ PR / コミットで更新すること。
@@ -153,5 +158,6 @@ Main (Orchestrator)
 
 - ビジュアルはすべてコード描画（`_draw()`）、ミス効果音はプロシージャル `AudioStreamWAV`（`SynthSoundBank`）による仮実装。
 - BGM の速度変更は Godot 標準 `AudioEffectPitchShift` によるタイムストレッチ。高速域の音質・遅延は要検証。
-- ハイスコア永続保存（`SaveManager`）、音量設定 UI（マスター／BGM／効果音バスのスライダー＋設定保存）、キーコンフィグ UI、ゲームパッド対応、タイトル／リザルト専用 BGM は未実装。
+- ハイスコア永続保存（`SaveManager`）、音量の保存と BGM／効果音別の音量設定、キーコンフィグ UI、ゲームパッド対応、開始ダイアログ／リザルト専用 BGM は未実装。
+- Web では `SystemFont` が使えないため、`♂` `♀` などの記号が表示されるかは要検証（フォントは今後検討）。
 - オートモード（プレイ中の `T` キー。画面に ON/OFF は表示されない）は開発用の機能で、最終的に削除する。

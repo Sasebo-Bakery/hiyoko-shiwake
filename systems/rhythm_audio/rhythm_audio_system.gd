@@ -6,6 +6,7 @@ extends Node
 
 const POOL_SIZE: int = 16
 const BEATS_PER_BAR: int = 4
+const MASTER_BUS_INDEX: int = 0
 const BGM_BUS: StringName = &"BGM"
 const CHIRP_VOLUME_DB: float = -9.0
 const WRONG_SORT_VOLUME_DB: float = -2.5
@@ -50,7 +51,6 @@ var _bgm_pitch_shift: AudioEffectPitchShift
 var _bgm_output_latency_sec: float = 0.0
 var _bgm_pitch_shift_latency_sec: float = 0.0
 var _was_pitch_shift_bypassed: bool = true
-var _is_muted: bool = false
 
 
 func _ready() -> void:
@@ -65,14 +65,9 @@ func _ready() -> void:
 	_setup_bgm()
 
 
-func set_muted(muted: bool) -> void:
-	_is_muted = muted
-	if muted:
-		pause_bgm()
-
-
-func is_muted() -> bool:
-	return _is_muted
+func set_master_volume(volume: float) -> void:
+	## BGM・効果音を含む全体の音量を設定する（0.0 = 無音、1.0 = 元の音量）
+	AudioServer.set_bus_volume_linear(MASTER_BUS_INDEX, volume)
 
 
 func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
@@ -80,9 +75,6 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 	if _bgm_player.stream == null:
 		return
 	var rate: float = current_bpm / bgm_source_bpm
-	if _is_muted:
-		pause_bgm()
-		return
 
 	# Godot のピッチシフトは pitch_scale ≒ 1.0 で処理をバイパスし、その間は遅延も生じない
 	var is_bypassed: bool = _bgm_pitch_shift == null or is_equal_approx(rate, 1.0)
@@ -93,7 +85,7 @@ func sync_bgm(belt_beat_pos: float, current_bpm: float) -> void:
 	# 耳に届くまでの遅延ぶん先の位置を鳴らし、拍とひよこの到着を揃える
 	var loop_sec: float = _bgm_loop_sec()
 	var target_sec: float = fposmod(_beats_to_sec(belt_beat_pos) + latency_sec * rate, loop_sec)
-	# 一時停止中もベルトは進むため再開時は必ず、遅延量が切り替わったときも位置を合わせ直す
+	# 再生開始時・一時停止からの再開時と、遅延量が切り替わったときは位置を合わせ直す
 	if not _bgm_player.playing or _bgm_player.stream_paused or bypass_changed:
 		_set_bgm_rate(rate)
 		_bgm_player.stream_paused = false
@@ -207,7 +199,7 @@ func _load_chirps(sex_name: String) -> Array[AudioStream]:
 
 
 func _play_stream(stream: AudioStream, volume_db: float) -> void:
-	if _is_muted or stream == null or _players.is_empty():
+	if stream == null or _players.is_empty():
 		return
 	var player: AudioStreamPlayer = _players[_next_player_idx]
 	_next_player_idx = (_next_player_idx + 1) % _players.size()
