@@ -1,6 +1,6 @@
 class_name StageBackground
 extends Node2D
-## ステージの背景（波形の地・3 層で流れる輪／丸／線・フィーバーのイコライザー）
+## ステージの背景（横帯の地・3 層で流れる輪／丸／線・フィーバーのイコライザー）
 ## 渡されたベルトの拍位置だけで流れるため、ベルトが止まれば背景の流れも止まる。
 
 enum MotifKind {
@@ -30,20 +30,15 @@ const BLEED: float = 40.0
 const WRAP_MARGIN: float = 240.0
 const LAYOUT_SEED: int = 20261202
 
-# 重なっても濃さが変わらないよう、色はすべて不透明にする
-const BASE_COLOR: Color = Color(0.20, 0.69, 0.64)
-## 奥（上）から順に重ねる波の色と、境目の高さ
-const WAVE_COLORS: Array[Color] = [Color(0.16, 0.66, 0.61), Color(0.13, 0.62, 0.57), Color(0.10, 0.57, 0.53)]
-const WAVE_TOPS: Array[float] = [150.0, 360.0, 590.0]
-const WAVE_AMPLITUDE: float = 16.0
-## 波を流す速さ（ベルトの移動量に対する比率）
-const WAVE_PARALLAX: float = 0.05
-const WAVE_LENGTH: float = 420.0
-const WAVE_STEP: float = 20.0
-## 波ごとに山の位置をずらす角度
-const WAVE_PHASE_STEP: float = 2.1
-## 波の境目をなめらかに見せる線の太さ
-const WAVE_EDGE_WIDTH: float = 1.5
+const BASE_COLOR: Color = Color(0.09, 0.65, 0.59)
+## 地に重ねる横帯の色（アルファは拍の合間の濃さ）
+const BAND_DARK_COLOR: Color = Color(0.06, 0.56, 0.50, 0.36)
+const BAND_LIGHT_COLOR: Color = Color(0.20, 0.77, 0.70, 0.22)
+## 横帯の範囲（上端, 高さ）
+const DARK_BANDS: Array[Vector2] = [Vector2(62.0, 128.0), Vector2(520.0, 134.0)]
+const LIGHT_BAND: Vector2 = Vector2(290.0, 146.0)
+## 拍の頭で横帯を濃くする量
+const BAND_PULSE_ALPHA: float = 0.06
 
 ## 模様を流す速さ（ベルトの移動量に対する比率）。フィーバー中も 1.0 未満に保ち、ベルトより速く流さない
 const PARALLAX: Dictionary[MotifKind, float] = {
@@ -62,6 +57,7 @@ const FEVER_BLEND_SPEED: float = 4.5
 ## 拍の頭で輪と丸が大きくなる割合
 const BEAT_PULSE_SCALE: float = 0.10
 
+# 重なっても濃さが変わらないよう、模様は地の色と混ぜた不透明な色で描く
 const MOTIF_WHITE: Color = Color(0.96, 1.0, 0.99)
 const MOTIF_MINT: Color = Color(0.66, 0.96, 0.90)
 
@@ -98,12 +94,12 @@ const LINE_FAST_STRETCH: float = 1.8
 const LINE_FAST_STRENGTH: float = 0.2
 
 const EQUALIZER_COLOR: Color = Color(0.33, 0.78, 0.72)
-const EQUALIZER_BAR_COUNT: int = 20
+const EQUALIZER_BAR_COUNT: int = 16
 ## 積み上げるブロック（最大まで積んでもコンベアーの下に収まる）
-const EQUALIZER_BLOCK_SIZE: Vector2 = Vector2(52.0, 13.0)
-const EQUALIZER_BLOCK_STEP: float = 19.0
-const EQUALIZER_BLOCK_RADIUS: int = 5
-const EQUALIZER_MAX_BLOCKS: int = 8
+const EQUALIZER_BLOCK_SIZE: Vector2 = Vector2(68.0, 24.0)
+const EQUALIZER_BLOCK_STEP: float = 32.0
+const EQUALIZER_BLOCK_RADIUS: int = 8
+const EQUALIZER_MAX_BLOCKS: int = 5
 ## 拍の終わりに残る高さの割合
 const EQUALIZER_REST_RATIO: float = 0.3
 ## バーごと・拍ごとに高さを変える角度
@@ -198,29 +194,18 @@ func _get_wrap_width() -> float:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE).grow(BLEED), BASE_COLOR)
-	for i: int in WAVE_TOPS.size():
-		_draw_wave(i)
+	for band: Vector2 in DARK_BANDS:
+		_draw_band(band, BAND_DARK_COLOR)
+	_draw_band(LIGHT_BAND, BAND_LIGHT_COLOR)
 	if _fever_blend > 0.0:
 		_draw_equalizer()
 	for motif: Motif in _motifs:
 		_draw_motif(motif)
 
 
-func _draw_wave(index: int) -> void:
-	var bottom: float = VIEW_SIZE.y + BLEED
-	var right: float = VIEW_SIZE.x + BLEED
-	var phase: float = float(index) * WAVE_PHASE_STEP
-	var offset_x: float = fposmod(_travel_px * WAVE_PARALLAX, WAVE_LENGTH)
-	var points := PackedVector2Array()
-	var x: float = -BLEED
-	while x <= right:
-		var angle: float = (x - offset_x) / WAVE_LENGTH * TAU + phase
-		points.append(Vector2(x, WAVE_TOPS[index] + sin(angle) * WAVE_AMPLITUDE))
-		x += WAVE_STEP
-	draw_polyline(points, WAVE_COLORS[index], WAVE_EDGE_WIDTH, true)
-	points.append(Vector2(right, bottom))
-	points.append(Vector2(-BLEED, bottom))
-	draw_colored_polygon(points, WAVE_COLORS[index])
+func _draw_band(band: Vector2, color: Color) -> void:
+	color.a += _get_beat_pulse() * BAND_PULSE_ALPHA
+	draw_rect(Rect2(-BLEED, band.x, VIEW_SIZE.x + BLEED * 2.0, band.y), color)
 
 
 ## 拍の頭で積み上がり、次の拍までに減るブロック

@@ -58,7 +58,7 @@ Feature-Based 構成を採用しています。責務をまたぐ実装を混ぜ
 | `assets/audio/chirps/{male,female}_N.wav` | — | 仕分け時の鳴き声（`male` は上、`female` は下へ仕分けるひよこ。コンボ段階 N ごとの音程） |
 | `default_bus_layout.tres` | — | オーディオバス構成。`BGM` バスの `AudioEffectPitchShift` で速度変更による音程変化を打ち消す |
 | `effects/pop_effect_layer.gd` | `PopEffectLayer` | ヒットリング・星紙吹雪の描画（ヒットストップ中も動く） |
-| `effects/stage_background.gd` | `StageBackground` | 背景の描画（波形の地、ベルトの拍に合わせて 3 層で流れる模様、フィーバー中のイコライザーと跳ねる動き） |
+| `effects/stage_background.gd` | `StageBackground` | 背景の描画（横帯の地、ベルトの拍に合わせて 3 層で流れる模様、フィーバー中のイコライザーと跳ねる動き） |
 | `ui/game_hud.gd` | `GameHud` | プレイ中 HUD（2 種類のひよこの見本と仕分けキー、加速表示、タイマー、スコア、コンボ、BPM ゲージ、音量バー） |
 | `ui/ui_parts.gd` | `UiParts` | HUD・ダイアログで共用する色・役割別のフォントと、小さな部品（ラベル・文字の縁取り・縦並び・中央揃えの横並び・単色の角丸）の作成関数 |
 | `ui/key_arrow.gd` | `KeyArrow` | 仕分け・加速キーを表す矢印（HUD・開始ダイアログで共用） |
