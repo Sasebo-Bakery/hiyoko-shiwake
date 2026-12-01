@@ -71,9 +71,6 @@ func create_profile(elapsed_sec: float, config: GameConfig) -> ChickProfile:
 
 
 func _roll_hide_count(elapsed_sec: float, config: GameConfig) -> int:
-	if config.max_accessories <= 0:
-		return 0
-
 	var rolled: int = 0
 	# 序盤は装飾なしで自然に特徴を覚えられる導入（桜井 #017 / #085）
 	if elapsed_sec < config.wave_intro_end_sec:
@@ -101,4 +98,4 @@ func _roll_hide_count(elapsed_sec: float, config: GameConfig) -> int:
 		else:
 			rolled = 2
 
-	return mini(rolled, config.max_accessories)
+	return rolled

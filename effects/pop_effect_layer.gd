@@ -1,14 +1,12 @@
 class_name PopEffectLayer
 extends Node2D
-## ヒットマーク・紙吹雪・ポップ文字をまとめる軽量エフェクトレイヤー
+## ヒットマーク・紙吹雪をまとめる軽量エフェクトレイヤー
 ## 桜井流エフェクト原則（明るい背景でも映える濃い縁取り＋短寿命でメリハリ）を実装。
 
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
-const POP_FONT: Font = preload("res://assets/kawaii_font.tres")
 
 var _rings: Array[Dictionary] = []
 var _confetti: Array[Dictionary] = []
-var _popups: Array[Dictionary] = []
 var _rng: RandomNumberGenerator
 
 
@@ -54,22 +52,10 @@ func spawn_correct_burst(world_pos: Vector2, is_male: bool, is_on_beat: bool, is
 			"color": p_col,
 			"is_star": i % 2 == 0,
 		})
-
-	# ポップ文字
-	var label_text: String = "ON BEAT! ♪" if is_on_beat else ("♂ ピッピ!" if is_male else "♀ ピヨ♪")
-	_popups.append({
-		"pos": world_pos + Vector2(0.0, -45.0),
-		"vel": Vector2(_rng.randf_range(-20.0, 20.0), -110.0),
-		"text": label_text,
-		"color": accent,
-		"scale": 1.35 if is_on_beat else 1.05,
-		"age": 0.0,
-		"life": 0.55,
-	})
 	queue_redraw()
 
 
-func spawn_miss_burst(world_pos: Vector2, text: String) -> void:
+func spawn_miss_burst(world_pos: Vector2) -> void:
 	var miss_col := Color(1.0, 0.34, 0.42)
 	_rings.append({
 		"pos": world_pos,
@@ -93,29 +79,10 @@ func spawn_miss_burst(world_pos: Vector2, text: String) -> void:
 			"color": miss_col,
 			"is_star": false,
 		})
-
-	_popups.append({
-		"pos": world_pos + Vector2(0.0, -35.0),
-		"vel": Vector2(0.0, -75.0),
-		"text": text,
-		"color": miss_col,
-		"scale": 1.25,
-		"age": 0.0,
-		"life": 0.65,
-	})
 	queue_redraw()
 
 
-func spawn_fever_banner(world_pos: Vector2) -> void:
-	_popups.append({
-		"pos": world_pos,
-		"vel": Vector2(0.0, -65.0),
-		"text": "★ FEVER TIME!! ★",
-		"color": Color(1.0, 0.42, 0.72),
-		"scale": 1.75,
-		"age": 0.0,
-		"life": 0.95,
-	})
+func spawn_fever_burst(world_pos: Vector2) -> void:
 	for i: int in range(18):
 		var angle: float = TAU * float(i) / 18.0
 		_confetti.append({
@@ -135,12 +102,11 @@ func spawn_fever_banner(world_pos: Vector2) -> void:
 func clear_all() -> void:
 	_rings.clear()
 	_confetti.clear()
-	_popups.clear()
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	if _rings.is_empty() and _confetti.is_empty() and _popups.is_empty():
+	if _rings.is_empty() and _confetti.is_empty():
 		return
 
 	var i: int = _rings.size() - 1
@@ -163,19 +129,6 @@ func _process(delta: float) -> void:
 			c["vel"] = vel
 			c["pos"] = (c["pos"] as Vector2) + vel * delta
 			c["rot"] = float(c["rot"]) + float(c["rot_vel"]) * delta
-		i -= 1
-
-	i = _popups.size() - 1
-	while i >= 0:
-		var p: Dictionary = _popups[i]
-		p["age"] = float(p["age"]) + delta
-		if float(p["age"]) >= float(p["life"]):
-			_popups.remove_at(i)
-		else:
-			var vel: Vector2 = p["vel"]
-			vel *= maxf(0.0, 1.0 - delta * 3.5)
-			p["vel"] = vel
-			p["pos"] = (p["pos"] as Vector2) + vel * delta
 		i -= 1
 
 	queue_redraw()
@@ -213,20 +166,6 @@ func _draw() -> void:
 			draw_rect(rect, Color(col.r, col.g, col.b, alpha), true)
 			draw_rect(rect, Color(OUTLINE_COLOR.r, OUTLINE_COLOR.g, OUTLINE_COLOR.b, alpha), false, 2.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# 3. ポップテキスト
-	var font: Font = POP_FONT if POP_FONT != null else ThemeDB.fallback_font
-	for p: Dictionary in _popups:
-		var t: float = clampf(float(p["age"]) / float(p["life"]), 0.0, 1.0)
-		var alpha: float = 1.0 - pow(t, 2.2)
-		var pop_scale: float = float(p["scale"]) * (1.0 + sin(minf(t * 4.5, 1.0) * PI) * 0.25)
-		var font_size: int = int(roundf(22.0 * pop_scale))
-		var text: String = str(p["text"])
-		var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-		var pos: Vector2 = (p["pos"] as Vector2) - Vector2(text_size.x * 0.5, 0.0)
-		var col: Color = p["color"]
-		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 7, Color(OUTLINE_COLOR.r, OUTLINE_COLOR.g, OUTLINE_COLOR.b, alpha))
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(col.r, col.g, col.b, alpha))
 
 
 func _make_star_points(outer_r: float, inner_r: float) -> PackedVector2Array:

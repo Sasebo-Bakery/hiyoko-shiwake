@@ -4,7 +4,6 @@
 
 [resource]
 script = ExtResource("1_cfg")
-mode_label = "むずかしい"
 game_duration_sec = 60.0
 fever_combo_threshold = 12
 judge_zone_x = 780.0
@@ -28,7 +27,6 @@ correct_hitstop_sec = 0.028
 miss_hitstop_sec = 0.065
 correct_shake_strength = 3.0
 miss_shake_strength = 11.0
-max_accessories = 2
 wave_intro_end_sec = 10.0
 wave_mid_end_sec = 30.0
 wave_climax_start_sec = 48.0

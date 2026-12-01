@@ -4,13 +4,13 @@ extends Node
 ## セッション状態、スコア・コンボ・フィーバー判定、微ヒットストップ、画面振動を統括する。
 
 enum SessionState {
-	TITLE,
+	READY,
+	COUNTDOWN,
 	PLAYING,
 	RESULT,
 }
 
 @export var config: GameConfig = preload("res://data/default_game_config.tres")
-@export var easy_config: GameConfig = preload("res://data/easy_game_config.tres")
 
 @onready var _stage_root: Node2D = %StageRoot
 @onready var _conveyor: ConveyorSystem = %ConveyorSystem
@@ -19,9 +19,8 @@ enum SessionState {
 @onready var _hud: GameHud = %GameHud
 @onready var _overlays: OverlayScreens = %OverlayScreens
 
-var _active_config: GameConfig
-var _use_easy_mode: bool = false
-var _state: SessionState = SessionState.TITLE
+var _state: SessionState = SessionState.READY
+var _countdown_beats: int = 0
 var _remaining_sec: float = 0.0
 var _elapsed_sec: float = 0.0
 var _score: int = 0
@@ -44,58 +43,31 @@ var _shake_vertical_only: bool = false
 func _ready() -> void:
 	if config == null:
 		config = GameConfig.new()
-	if easy_config == null:
-		easy_config = GameConfig.new()
-		easy_config.mode_label = "かんたん"
-		easy_config.max_accessories = 0
-	_active_config = config
+	_conveyor.config = config
 
 	_conveyor.chick_missed.connect(_on_chick_missed)
 	_conveyor.speed_updated.connect(_on_speed_updated)
-	_hud.mute_toggled.connect(_on_mute_toggled)
-	_overlays.start_requested.connect(_on_start_requested)
-	_overlays.retry_requested.connect(_start_game)
-	_overlays.title_requested.connect(_return_to_title)
+	_hud.volume_changed.connect(_audio.set_master_volume)
+	_overlays.start_requested.connect(_start_game)
 
-	_hud.visible = false
-	_overlays.show_title()
+	_hud.reset_hud(config)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
 
-	# ミュート切替（どの画面でもMキーで即切替）
-	if event is InputEventKey:
-		var key_ev := event as InputEventKey
-		if key_ev.pressed and key_ev.keycode == KEY_M:
-			_on_mute_toggled()
-			return
-
 	match _state:
-		SessionState.TITLE:
-			if event.is_action_pressed(&"ui_accept"):
-				_on_start_requested(_overlays.is_easy_selected())
-			elif event.is_action_pressed(&"ui_left"):
-				_overlays.set_easy_selected(false)
-			elif event.is_action_pressed(&"ui_right"):
-				_overlays.set_easy_selected(true)
-		SessionState.RESULT:
-			if event.is_action_pressed(&"ui_accept"):
+		SessionState.READY, SessionState.RESULT:
+			if event.is_action_pressed(&"confirm"):
 				_start_game()
-			elif event.is_action_pressed(&"ui_cancel"):
-				_return_to_title()
-			elif event is InputEventKey:
-				var key_ev := event as InputEventKey
-				if key_ev.pressed and key_ev.keycode == KEY_R:
-					_start_game()
-		SessionState.PLAYING:
+		SessionState.COUNTDOWN, SessionState.PLAYING:
 			if event.is_action_pressed(&"sort_male"):
 				_handle_sort_input(ChickProfile.Sex.MALE)
 			elif event.is_action_pressed(&"sort_female"):
 				_handle_sort_input(ChickProfile.Sex.FEMALE)
-			elif event.is_action_pressed(&"ui_cancel"):
-				_return_to_title()
+			elif event.is_action_pressed(&"restart"):
+				_start_game()
 			elif event is InputEventKey:
 				var key_ev := event as InputEventKey
 				if key_ev.pressed and key_ev.keycode == KEY_T:
@@ -105,6 +77,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_update_screen_shake(delta)
 
+	if _state == SessionState.COUNTDOWN:
+		_update_countdown()
 	if _state != SessionState.PLAYING:
 		return
 
@@ -128,7 +102,7 @@ func _process(delta: float) -> void:
 
 	# タイマー更新
 	_elapsed_sec += delta
-	_remaining_sec = maxf(0.0, _active_config.game_duration_sec - _elapsed_sec)
+	_remaining_sec = maxf(0.0, config.game_duration_sec - _elapsed_sec)
 	_conveyor.set_session_elapsed(_elapsed_sec)
 	_hud.update_timer(_remaining_sec)
 
@@ -136,31 +110,10 @@ func _process(delta: float) -> void:
 		_finish_game()
 
 
-func _on_start_requested(use_easy_mode: bool) -> void:
-	_use_easy_mode = use_easy_mode
-	_active_config = easy_config if _use_easy_mode else config
-	_start_game()
-
-
-func _return_to_title() -> void:
-	_state = SessionState.TITLE
-	_hitstop_timer = 0.0
-	_shake_strength = 0.0
-	_stage_root.position = Vector2.ZERO
-	_conveyor.set_process(true)
-	_conveyor.stop_session()
-	_audio.stop_bgm()
-	_effects.clear_all()
-	_hud.visible = false
-	_overlays.set_easy_selected(_use_easy_mode)
-	_overlays.show_title()
-
-
 func _start_game() -> void:
-	if _active_config == null:
-		_active_config = easy_config if _use_easy_mode else config
-	_state = SessionState.PLAYING
-	_remaining_sec = _active_config.game_duration_sec
+	_state = SessionState.COUNTDOWN
+	_countdown_beats = 0
+	_remaining_sec = config.game_duration_sec
 	_elapsed_sec = 0.0
 	_score = 0
 	_combo = 0
@@ -176,11 +129,22 @@ func _start_game() -> void:
 	_effects.clear_all()
 	_audio.stop_bgm()
 	_conveyor.set_process(true)
-	_conveyor.start_session(_active_config)
+	_conveyor.start_session(config)
 	_hud.visible = true
-	var mode_color: Color = OverlayScreens.EASY_MODE_COLOR if _use_easy_mode else OverlayScreens.NORMAL_MODE_COLOR
-	_hud.reset_hud(_active_config, mode_color)
-	_overlays.hide_all()
+	_hud.reset_hud(config)
+	_update_countdown()
+
+
+func _update_countdown() -> void:
+	## 助走の拍に合わせてカウントダウンを進め、助走が終わったらタイマーと加速を有効にする
+	var remaining_beats: int = config.lead_in_beats - int(floorf(_conveyor.get_belt_beat_pos()))
+	if remaining_beats <= 0:
+		_state = SessionState.PLAYING
+		_overlays.hide_all()
+	elif remaining_beats != _countdown_beats:
+		_countdown_beats = remaining_beats
+		# 最後の 1 拍が GO!（0）になるように、残り拍数から 1 を引く
+		_overlays.show_countdown(remaining_beats - 1)
 
 
 func _finish_game() -> void:
@@ -195,8 +159,7 @@ func _finish_game() -> void:
 		_miss_count,
 		_max_combo,
 		_max_bpm,
-		_active_config.mode_label,
-		_active_config.get_rank_index(_score)
+		config.get_rank_index(_score)
 	)
 
 
@@ -216,12 +179,12 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 		_max_combo = maxi(_max_combo, _combo)
 
 		var entered_fever: bool = false
-		if not _is_fever and _combo >= _active_config.fever_combo_threshold:
+		if not _is_fever and _combo >= config.fever_combo_threshold:
 			_set_fever(true)
 			entered_fever = true
-			_effects.spawn_fever_banner(Vector2(640.0, 260.0))
+			_effects.spawn_fever_burst(Vector2(640.0, 260.0))
 
-		_score += _active_config.get_sort_score(is_on_beat, _is_fever)
+		_score += config.get_sort_score(is_on_beat, _is_fever)
 
 		_audio.play_sort_chirp(sex, _combo)
 		_effects.spawn_correct_burst(world_pos, sex == ChickProfile.Sex.MALE, is_on_beat, _is_fever)
@@ -229,15 +192,15 @@ func _handle_sort_input(chosen_sex: ChickProfile.Sex) -> void:
 
 		# 正解時の気持ちよい小ヒットストップ＋縦微振動（桜井 #047 / #103）
 		# 拍の時計（ベルト・BGM）は止めず、仕分けたひよこだけを止めてリズム同期を保つ
-		sorted_chick.hold_pose(_active_config.correct_hitstop_sec * (1.3 if (is_on_beat or entered_fever) else 1.0))
-		_trigger_shake(_active_config.correct_shake_strength * (1.5 if is_on_beat else 1.0), true)
+		sorted_chick.hold_pose(config.correct_hitstop_sec * (1.3 if (is_on_beat or entered_fever) else 1.0))
+		_trigger_shake(config.correct_shake_strength * (1.5 if is_on_beat else 1.0), true)
 	else:
 		_miss_count += 1
 		_break_combo()
 		_audio.play_wrong_sort()
-		_effects.spawn_miss_burst(world_pos, "ぎゃくっ！×")
-		_hitstop_timer = _active_config.miss_hitstop_sec
-		_trigger_shake(_active_config.miss_shake_strength, false)
+		_effects.spawn_miss_burst(world_pos)
+		_hitstop_timer = config.miss_hitstop_sec
+		_trigger_shake(config.miss_shake_strength, false)
 
 
 func _break_combo() -> void:
@@ -276,8 +239,8 @@ func _on_chick_missed(_chick: Chick, world_pos: Vector2) -> void:
 	_miss_count += 1
 	_break_combo()
 	_audio.play_drop_miss()
-	_effects.spawn_miss_burst(world_pos, "あっ…落ちた！")
-	_trigger_shake(_active_config.miss_shake_strength * 0.85, false)
+	_effects.spawn_miss_burst(world_pos)
+	_trigger_shake(config.miss_shake_strength * 0.85, false)
 
 
 func _on_speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool) -> void:
@@ -285,9 +248,3 @@ func _on_speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool
 	_hud.update_speed(current_bpm, heat_ratio, is_advancing)
 	# コンベアー更新直後の拍位置で同期する（Main._process はコンベアーより先に走り1フレーム古いため）
 	_audio.sync_bgm(_conveyor.get_belt_beat_pos(), current_bpm)
-
-
-func _on_mute_toggled() -> void:
-	var next_muted: bool = not _audio.is_muted()
-	_audio.set_muted(next_muted)
-	_hud.set_mute_state(next_muted)

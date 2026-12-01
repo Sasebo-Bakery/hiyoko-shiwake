@@ -227,23 +227,23 @@ func _ensure_sprite_layers() -> void:
 	_visual_root.position = PIVOT_OFFSET
 	add_child(_visual_root)
 
-	_body_sprite = _create_part_sprite("Body", 0)
+	# 追加した順に手前へ重なる。z_index を使うと、パーツだけが UI の暗幕などを突き抜けて手前に出る
+	_body_sprite = _create_part_sprite("Body")
 	_body_sprite.texture = TEX_BODY
-	_tail_sprite = _create_part_sprite("TailTrait", 1)
-	_head_sprite = _create_part_sprite("HeadTrait", 1)
-	_wing_sprite = _create_part_sprite("WingTrait", 1)
-	_tail_acc_sprite = _create_part_sprite("TailAccessory", 2)
-	_wing_acc_sprite = _create_part_sprite("WingAccessory", 2)
-	_head_acc_sprite = _create_part_sprite("HeadAccessory", 2)
+	_tail_sprite = _create_part_sprite("TailTrait")
+	_head_sprite = _create_part_sprite("HeadTrait")
+	_wing_sprite = _create_part_sprite("WingTrait")
+	_tail_acc_sprite = _create_part_sprite("TailAccessory")
+	_wing_acc_sprite = _create_part_sprite("WingAccessory")
+	_head_acc_sprite = _create_part_sprite("HeadAccessory")
 
 
-func _create_part_sprite(node_name: String, z_order: int) -> Sprite2D:
+func _create_part_sprite(node_name: String) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.name = node_name
 	sprite.centered = false
 	sprite.position = SPRITE_DRAW_OFFSET - PIVOT_OFFSET
 	sprite.scale = Vector2(SPRITE_SCALE, SPRITE_SCALE)
-	sprite.z_index = z_order
 	_visual_root.add_child(sprite)
 	return sprite
 

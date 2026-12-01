@@ -1,8 +1,7 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://main/main.gd" id="1_main"]
 [ext_resource type="Resource" path="res://data/default_game_config.tres" id="2_cfg"]
-[ext_resource type="Resource" path="res://data/easy_game_config.tres" id="8_easy"]
 [ext_resource type="PackedScene" path="res://systems/conveyor/conveyor_system.tscn" id="3_conv"]
 [ext_resource type="Script" path="res://effects/pop_effect_layer.gd" id="4_fx"]
 [ext_resource type="PackedScene" path="res://systems/rhythm_audio/rhythm_audio_system.tscn" id="5_audio"]
@@ -12,7 +11,6 @@
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
 config = ExtResource("2_cfg")
-easy_config = ExtResource("8_easy")
 
 [node name="StageRoot" type="Node2D" parent="."]
 unique_name_in_owner = true

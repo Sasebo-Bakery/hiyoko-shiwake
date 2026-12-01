@@ -11,6 +11,7 @@ const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
 const VIEW_WIDTH: float = 1280.0
 const VIEW_HEIGHT: float = 720.0
 const LOOKAHEAD_BEATS: int = 6
+const BELT_HEIGHT: float = 54.0
 ## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
 const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
 
@@ -100,7 +101,7 @@ func set_session_elapsed(sec: float) -> void:
 
 
 func apply_miss_slowdown() -> void:
-	_set_current_bpm(_current_bpm - config.get_miss_bpm_penalty())
+	_set_current_bpm(_current_bpm - config.miss_bpm_penalty)
 	_gate_flash_color = Color(1.0, 0.36, 0.45)
 	_gate_flash_alpha = 0.85
 	queue_redraw()
@@ -190,7 +191,7 @@ func _process(delta: float) -> void:
 
 	# 右キー押下中のみ加速し、離している間は速度を維持する（減速はミス時のみ）
 	if _is_advancing_input:
-		_set_current_bpm(_current_bpm + config.get_accel_bpm_per_sec() * delta)
+		_set_current_bpm(_current_bpm + config.accel_bpm_per_sec * delta)
 
 	var delta_beats: float = (_current_bpm / 60.0) * delta
 	_belt_beat_pos += delta_beats
@@ -290,6 +291,8 @@ func _draw() -> void:
 		return
 
 	_draw_background()
+	# 脚が下のシュートや矢印に重ならないよう、先に描いて後ろに回す
+	_draw_conveyor_legs()
 	_draw_chutes()
 	_draw_conveyor_belt()
 	_draw_judge_gate()
@@ -372,19 +375,20 @@ func _draw_chevron_arrow(pos: Vector2, dir_y: float, col: Color) -> void:
 	draw_polyline(pts, col, 6.0, true)
 
 
+func _draw_conveyor_legs() -> void:
+	var cy: float = config.conveyor_y
+	var leg_col: Color = Color(0.74, 0.66, 0.68)
+	for lx: float in [150.0, 480.0, 810.0]:
+		var leg_rect := Rect2(lx - 14.0, cy + BELT_HEIGHT * 0.5, 28.0, VIEW_HEIGHT - cy)
+		draw_rect(leg_rect, leg_col, true)
+		draw_rect(leg_rect, OUTLINE_COLOR, false, 3.5)
+
+
 func _draw_conveyor_belt() -> void:
 	var cy: float = config.conveyor_y
 	var belt_left: float = -40.0
 	var belt_right: float = config.judge_zone_x + config.judge_half_width + 58.0
 	var belt_w: float = belt_right - belt_left
-	var belt_h: float = 54.0
-
-	# コンベアー脚（背景の工場フレーム）
-	var leg_col: Color = Color(0.74, 0.66, 0.68)
-	for lx: float in [150.0, 480.0, 810.0]:
-		var leg_rect := Rect2(lx - 14.0, cy + belt_h * 0.5, 28.0, VIEW_HEIGHT - cy)
-		draw_rect(leg_rect, leg_col, true)
-		draw_rect(leg_rect, OUTLINE_COLOR, false, 3.5)
 
 	# ベルト上面（ひよこが乗るラインを強調：桜井・判定のある床を強調）
 	var top_strip := Rect2(belt_left, cy - 6.0, belt_w, 16.0)
@@ -401,9 +405,9 @@ func _draw_conveyor_belt() -> void:
 		sx += 64.0
 
 	# ベルト本体フレーム
-	var frame_rect := Rect2(belt_left, cy + 10.0, belt_w, belt_h - 10.0)
+	var frame_rect := Rect2(belt_left, cy + 10.0, belt_w, BELT_HEIGHT - 10.0)
 	draw_rect(frame_rect, Color(0.98, 0.96, 0.92), true)
-	draw_rect(Rect2(belt_left, cy - 6.0, belt_w, belt_h + 6.0), OUTLINE_COLOR, false, 4.0)
+	draw_rect(Rect2(belt_left, cy - 6.0, belt_w, BELT_HEIGHT + 6.0), OUTLINE_COLOR, false, 4.0)
 	draw_line(Vector2(belt_left, cy + 10.0), Vector2(belt_right, cy + 10.0), OUTLINE_COLOR, 3.0)
 
 	# 回転するローラーギア
