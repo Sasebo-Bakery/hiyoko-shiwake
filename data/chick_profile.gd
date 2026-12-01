@@ -9,6 +9,7 @@ enum Sex {
 
 enum HeadAccessory {
 	NONE,
+	CAT_EARS,
 	STRAWBERRY_BERET,
 	MINI_CROWN,
 	RIBBON_HEADBAND,

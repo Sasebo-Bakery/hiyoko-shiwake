@@ -96,7 +96,7 @@
 
 | 隠す部位 | 実装済み装飾（`ChickProfile`） |
 | --- | --- |
-| 頭 (`HEAD`) | いちごベレー帽 (`STRAWBERRY_BERET`) / もこもこ王冠 (`MINI_CROWN`) / フリルボンネット＆リボン (`RIBBON_HEADBAND`) |
+| 頭 (`HEAD`) | 猫耳 (`CAT_EARS`) / いちごベレー帽 (`STRAWBERRY_BERET`) / もこもこ王冠 (`MINI_CROWN`) / フリルボンネット＆リボン (`RIBBON_HEADBAND`) |
 | 尻尾 (`TAIL`) | フリルかぼちゃパンツ (`FRILL_PANTS`) / 大きな水玉リボン (`POLKA_BOW`) |
 | 羽 (`WING`) | フリルケープ (`FRILL_CAPE`) / キャンディポシェット (`CANDY_POUCH`) |
 

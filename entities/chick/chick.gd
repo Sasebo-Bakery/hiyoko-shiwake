@@ -31,10 +31,13 @@ const TEX_FEMALE_TAIL: Texture2D = preload("res://assets/sprites/chick/female_ta
 const TEX_MALE_WING: Texture2D = preload("res://assets/sprites/chick/male_wing.png")
 const TEX_FEMALE_WING: Texture2D = preload("res://assets/sprites/chick/female_wing.png")
 
-# TODO: 頭装飾・追加の尻尾装飾アセットが完成したらここへ追加する
-const HEAD_ACCESSORY_TEXTURES: Dictionary = {}
+const HEAD_ACCESSORY_TEXTURES: Dictionary = {
+	ChickProfile.HeadAccessory.CAT_EARS: preload("res://assets/sprites/chick/acc_head_1.png"),
+	ChickProfile.HeadAccessory.STRAWBERRY_BERET: preload("res://assets/sprites/chick/acc_head_2.png"),
+}
 const TAIL_ACCESSORY_TEXTURES: Dictionary = {
 	ChickProfile.TailAccessory.FRILL_PANTS: preload("res://assets/sprites/chick/acc_tail_1.png"),
+	ChickProfile.TailAccessory.POLKA_BOW: preload("res://assets/sprites/chick/acc_tail_2.png"),
 }
 const WING_ACCESSORY_TEXTURES: Dictionary = {
 	ChickProfile.WingAccessory.FRILL_CAPE: preload("res://assets/sprites/chick/acc_wing_1.png"),
