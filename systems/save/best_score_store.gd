@@ -13,10 +13,10 @@ static func load_score() -> int:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return 0
 	var file := ConfigFile.new()
-	file.load(SAVE_PATH)
-	# 読み込みの失敗や値の欠落も、整数以外の値と同じように扱う
+	# 構文エラーでも途中まで読めた値が残るため、値だけでなく読み込み結果も確認する
+	var error: Error = file.load(SAVE_PATH)
 	var value: Variant = file.get_value(SECTION, KEY, "")
-	if value is int:
+	if error == OK and value is int:
 		return value
 	push_warning("最高スコアを読み込めませんでした")
 	return 0
