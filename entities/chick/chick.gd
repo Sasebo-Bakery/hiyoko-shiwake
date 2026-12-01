@@ -65,8 +65,9 @@ var _highlight_amount: float = 0.0
 var _fly_elapsed: float = 0.0
 var _fly_duration: float = 0.34
 var _fly_start_pos: Vector2 = Vector2.ZERO
+var _fly_control_pos: Vector2 = Vector2.ZERO
 var _fly_target_pos: Vector2 = Vector2.ZERO
-var _fly_arc_height: float = 70.0
+var _fly_is_upward: bool = false
 var _spin_speed: float = 0.0
 var _drop_velocity: Vector2 = Vector2.ZERO
 var _shake_timer: float = 0.0
@@ -122,24 +123,31 @@ func pulse_beat(strength: float = 1.0) -> void:
 func launch_sorted(target_world_pos: Vector2, is_correct: bool) -> void:
 	_fly_start_pos = position
 	_fly_target_pos = target_world_pos
+	_fly_is_upward = target_world_pos.y < position.y
 	_fly_elapsed = 0.0
 	_highlight_amount = 0.0
 
+	var arc_x: float = 22.0 if is_correct else 38.0
+	if _fly_is_upward:
+		# 奥の箱へは箱の上空まで高くジャンプしてから上から落とす
+		_fly_control_pos = Vector2((_fly_start_pos.x + _fly_target_pos.x) * 0.5 + arc_x, _fly_target_pos.y - 220.0)
+	else:
+		_fly_control_pos = Vector2((_fly_start_pos.x + _fly_target_pos.x) * 0.5 + arc_x, _fly_start_pos.y - 110.0)
+
 	if is_correct:
 		state = State.FLYING_CORRECT
-		_fly_duration = 0.30
-		_fly_arc_height = 65.0
+		_fly_duration = 0.34
 		# 1フレーム目で大きく縦に伸びて飛び出す（桜井・構えの瞬発力）
 		_visual_scale = Vector2(0.74, 1.34)
-		_spin_speed = -7.5 if target_world_pos.y < position.y else 7.5
+		_spin_speed = -7.5 if _fly_is_upward else 7.5
 	else:
 		state = State.FLYING_WRONG
-		_fly_duration = 0.42
-		_fly_arc_height = 95.0
+		_fly_duration = 0.44
 		# ダメージ1フレーム目の極端な潰れポーズ＋振動
 		_visual_scale = Vector2(1.38, 0.66)
 		_spin_speed = 13.0
 		_shake_timer = 0.14
+	z_index = 10 if _fly_is_upward else 0
 	_apply_visual_transform()
 	queue_redraw()
 
@@ -180,12 +188,17 @@ func _process(delta: float) -> void:
 		State.FLYING_CORRECT, State.FLYING_WRONG:
 			_fly_elapsed += delta
 			var t: float = clampf(_fly_elapsed / _fly_duration, 0.0, 1.0)
-			var ease_t: float = 1.0 - pow(1.0 - t, 2.2)
-			var pos: Vector2 = _fly_start_pos.lerp(_fly_target_pos, ease_t)
-			pos.x += sin(t * PI) * (_fly_arc_height * (0.45 if state == State.FLYING_CORRECT else 0.9))
-			position = pos
+			var bt: float = pow(t, 0.92)
+			var omt: float = 1.0 - bt
+			position = (omt * omt) * _fly_start_pos + (2.0 * omt * bt) * _fly_control_pos + (bt * bt) * _fly_target_pos
+			if _fly_is_upward:
+				# 上昇中はコンベアー・箱より手前(z=20)、箱の上空を越えて落ちるときに箱の内側(z=2)へ入る
+				z_index = 10 if bt < 0.62 else -8
 			_visual_rotation += _spin_speed * delta
-			_visual_scale = _visual_scale.lerp(Vector2(0.55, 0.55), minf(1.0, delta * 6.5))
+			# 箱に入るまでに十分小さくして、回転しても箱の底や側面を貫通しないようにする
+			var target_fly_scale: float = 0.28 if _fly_is_upward else 0.38
+			_visual_scale = _visual_scale.lerp(Vector2(target_fly_scale, target_fly_scale), minf(1.0, delta * 11.0))
+			modulate.a = clampf((1.0 - t) / 0.14, 0.0, 1.0) if t > 0.86 else 1.0
 			if _shake_timer > 0.0:
 				_shake_timer = maxf(0.0, _shake_timer - delta)
 				_visual_offset = Vector2(randf_range(-6.0, 6.0), randf_range(-4.0, 4.0))

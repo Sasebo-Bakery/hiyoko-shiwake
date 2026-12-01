@@ -10,6 +10,10 @@ const CHICK_SCENE: PackedScene = preload("res://entities/chick/chick.tscn")
 const CONVEYOR_FRAME_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_frame.png")
 const CONVEYOR_BELT_SURFACE_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_surface.png")
 const CONVEYOR_BELT_PATTERN_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_pattern.png")
+const MALE_BOX_TEXTURE: Texture2D = preload("res://assets/sprites/box/male_box.png")
+const MALE_BOX_FRONT_TEXTURE: Texture2D = preload("res://assets/sprites/box/male_box_front.png")
+const FEMALE_BOX_TEXTURE: Texture2D = preload("res://assets/sprites/box/female_box.png")
+const FEMALE_BOX_FRONT_TEXTURE: Texture2D = preload("res://assets/sprites/box/female_box_front.png")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
 const LOOKAHEAD_BEATS: int = 6
 ## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
@@ -18,6 +22,15 @@ const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
 const CONVEYOR_ASSET_SCALE: float = 1.16
 const CONVEYOR_OFFSET_X: float = -48.0
 const CONVEYOR_BASE_OFFSET_Y: float = 96.0
+## 512x512 バケツ画像の配置スケール（奥は遠近感のため小さめ）と画像内の底面中央ピボット位置
+const MALE_BOX_SCALE: float = 0.38
+const FEMALE_BOX_SCALE: float = 0.50
+const BOX_LOCAL_PIVOT: Vector2 = Vector2(262.5, 444.0)
+const MALE_BOX_OFFSET_X: float = -46.0
+const MALE_BOX_BOTTOM_OFFSET_Y: float = -112.0
+const FEMALE_BOX_BOTTOM_OFFSET_Y: float = 218.0
+const MALE_CHUTE_TARGET_OFFSET_Y: float = -180.0
+const FEMALE_CHUTE_TARGET_OFFSET_Y: float = 135.0
 ## ベルトの奥行きに合わせてベルト上のひよこを拡大するスケール
 const BELT_CHICK_SCALE: float = 1.45
 const CHICK_FOOT_OFFSET_Y: float = 46.0
@@ -32,6 +45,10 @@ var _spawner: ChickSpawner
 var _conveyor_visuals: Node2D
 var _belt_pattern_a: Sprite2D
 var _belt_pattern_b: Sprite2D
+var _male_box_back: Node2D
+var _male_box_front: Node2D
+var _female_box_back: Node2D
+var _female_box_front: Node2D
 var _judge_gate_layer: Node2D
 var _chicks_layer: Node2D
 var _active_chicks: Array[Chick] = []
@@ -60,6 +77,7 @@ func _ready() -> void:
 		config = GameConfig.new()
 	_spawner = ChickSpawner.new()
 	_setup_conveyor_visuals()
+	_setup_box_visuals()
 	_judge_gate_layer = Node2D.new()
 	_judge_gate_layer.name = "JudgeGateLayer"
 	_judge_gate_layer.z_index = 5
@@ -70,13 +88,14 @@ func _ready() -> void:
 	_chicks_layer.z_index = 10
 	add_child(_chicks_layer)
 	_sync_conveyor_visuals_position()
+	_sync_box_transforms()
 	queue_redraw()
 
 
 func _setup_conveyor_visuals() -> void:
 	_conveyor_visuals = Node2D.new()
 	_conveyor_visuals.name = "ConveyorVisuals"
-	_conveyor_visuals.z_index = 1
+	_conveyor_visuals.z_index = 4
 	_conveyor_visuals.scale = Vector2(CONVEYOR_ASSET_SCALE, CONVEYOR_ASSET_SCALE)
 	add_child(_conveyor_visuals)
 
@@ -108,12 +127,60 @@ func _setup_conveyor_visuals() -> void:
 	_update_belt_pattern_scroll()
 
 
+func _setup_box_visuals() -> void:
+	# 青箱(奥)はコンベアー(z=4)の後ろに置き(背面 z=1 / 前面 z=3)、落下中のひよこ(z=2)を挟む
+	# 赤箱(手前)はコンベアー・判定枠より手前に置き(背面 z=6 / 前面 z=15)、ひよこ(z=10)を挟む
+	_male_box_back = _create_box_node("MaleBoxBack", MALE_BOX_TEXTURE, 1, MALE_BOX_SCALE)
+	_male_box_front = _create_box_node("MaleBoxFront", MALE_BOX_FRONT_TEXTURE, 3, MALE_BOX_SCALE)
+	_female_box_back = _create_box_node("FemaleBoxBack", FEMALE_BOX_TEXTURE, 6, FEMALE_BOX_SCALE)
+	_female_box_front = _create_box_node("FemaleBoxFront", FEMALE_BOX_FRONT_TEXTURE, 15, FEMALE_BOX_SCALE)
+
+
+func _create_box_node(node_name: String, texture: Texture2D, z_val: int, base_scale: float) -> Node2D:
+	var root := Node2D.new()
+	root.name = node_name
+	root.z_index = z_val
+	root.scale = Vector2(base_scale, base_scale)
+	add_child(root)
+
+	var sprite := Sprite2D.new()
+	sprite.name = "Sprite"
+	sprite.centered = false
+	sprite.texture = texture
+	sprite.position = -BOX_LOCAL_PIVOT
+	root.add_child(sprite)
+	return root
+
+
 func _sync_conveyor_visuals_position() -> void:
 	if _conveyor_visuals != null and config != null:
 		_conveyor_visuals.position = Vector2(
 			CONVEYOR_OFFSET_X,
 			CONVEYOR_BASE_OFFSET_Y + (config.conveyor_y - DEFAULT_CONVEYOR_Y)
 		)
+
+
+func _sync_box_transforms() -> void:
+	if config == null:
+		return
+	var jx: float = config.judge_zone_x
+	var cy: float = config.conveyor_y
+	var male_pos := Vector2(jx + MALE_BOX_OFFSET_X, cy + MALE_BOX_BOTTOM_OFFSET_Y)
+	var male_scale: float = MALE_BOX_SCALE * (1.0 + sin(_top_chute_bounce * PI) * 0.14)
+	_apply_box_transform(_male_box_back, male_pos, male_scale)
+	_apply_box_transform(_male_box_front, male_pos, male_scale)
+
+	var female_pos := Vector2(jx, cy + FEMALE_BOX_BOTTOM_OFFSET_Y)
+	var female_scale: float = FEMALE_BOX_SCALE * (1.0 + sin(_bottom_chute_bounce * PI) * 0.14)
+	_apply_box_transform(_female_box_back, female_pos, female_scale)
+	_apply_box_transform(_female_box_front, female_pos, female_scale)
+
+
+func _apply_box_transform(box_node: Node2D, world_pos: Vector2, scale_val: float) -> void:
+	if box_node == null:
+		return
+	box_node.position = world_pos
+	box_node.scale = Vector2(scale_val, scale_val)
 
 
 func _update_belt_pattern_scroll() -> void:
@@ -128,6 +195,7 @@ func start_session(p_config: GameConfig) -> void:
 	_clear_all_chicks()
 	_spawner.reset()
 	_sync_conveyor_visuals_position()
+	_sync_box_transforms()
 
 	_is_running_session = true
 	_is_advancing_input = false
@@ -184,11 +252,11 @@ func get_belt_beat_pos() -> float:
 
 
 func get_male_chute_target() -> Vector2:
-	return Vector2(config.judge_zone_x, config.conveyor_y - 235.0)
+	return Vector2(config.judge_zone_x + MALE_BOX_OFFSET_X, config.conveyor_y + MALE_CHUTE_TARGET_OFFSET_Y)
 
 
 func get_female_chute_target() -> Vector2:
-	return Vector2(config.judge_zone_x, config.conveyor_y + 215.0)
+	return Vector2(config.judge_zone_x, config.conveyor_y + FEMALE_CHUTE_TARGET_OFFSET_Y)
 
 
 func attempt_sort(chosen_sex: ChickProfile.Sex) -> Dictionary:
@@ -247,6 +315,7 @@ func _process(delta: float) -> void:
 	_gate_flash_alpha = maxf(0.0, _gate_flash_alpha - delta * 4.0)
 	_top_chute_bounce = maxf(0.0, _top_chute_bounce - delta * 4.8)
 	_bottom_chute_bounce = maxf(0.0, _bottom_chute_bounce - delta * 4.8)
+	_sync_box_transforms()
 
 	if not _is_running_session:
 		queue_redraw()
@@ -353,37 +422,6 @@ func _on_chick_fly_finished(chick: Chick) -> void:
 		chick.queue_free()
 
 
-func _draw() -> void:
-	if config == null:
-		return
-
-	var jx: float = config.judge_zone_x
-	var cy: float = config.conveyor_y
-
-	# 上：オス仕分けシュート（スカイブルー系）
-	var top_scale: float = 1.0 + sin(_top_chute_bounce * PI) * 0.14
-	var top_center := Vector2(jx, cy - 235.0)
-	_draw_chute_box(top_center, Vector2(210.0, 88.0) * top_scale, Color(0.62, 0.88, 1.0), Color(0.32, 0.68, 0.92), true)
-
-	# 下：メス仕分けシュート（ストロベリーピンク系）
-	var bot_scale: float = 1.0 + sin(_bottom_chute_bounce * PI) * 0.14
-	var bot_center := Vector2(jx, cy + 215.0)
-	_draw_chute_box(bot_center, Vector2(210.0, 88.0) * bot_scale, Color(1.0, 0.74, 0.85), Color(0.95, 0.44, 0.66), false)
-
-
-func _draw_chute_box(center: Vector2, size: Vector2, fill_col: Color, accent_col: Color, is_top: bool) -> void:
-	var rect := Rect2(center - size * 0.5, size)
-	# 本体
-	draw_rect(rect, fill_col, true)
-	draw_rect(rect, OUTLINE_COLOR, false, 4.0)
-	# 差し込み口リム
-	var rim_h: float = 18.0
-	var rim_y: float = rect.end.y - rim_h if is_top else rect.position.y
-	var rim_rect := Rect2(rect.position.x - 10.0, rim_y, rect.size.x + 20.0, rim_h)
-	draw_rect(rim_rect, accent_col, true)
-	draw_rect(rim_rect, OUTLINE_COLOR, false, 3.5)
-
-
 func _on_judge_gate_draw() -> void:
 	if config == null or _judge_gate_layer == null:
 		return
@@ -391,8 +429,8 @@ func _on_judge_gate_draw() -> void:
 	var jx: float = config.judge_zone_x
 	var cy: float = config.conveyor_y
 	var hw: float = config.judge_half_width
-	var gate_h: float = 196.0
-	var gate_top: float = cy - gate_h + 14.0
+	var gate_h: float = 172.0
+	var gate_top: float = cy - 160.0
 
 	# 判定エリア背景の淡いスキャン光
 	var pulse_expand: float = _gate_pulse * 6.0
