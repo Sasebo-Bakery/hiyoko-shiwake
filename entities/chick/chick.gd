@@ -33,15 +33,15 @@ const TEX_FEMALE_WING: Texture2D = preload("res://assets/sprites/chick/female_wi
 
 const HEAD_ACCESSORY_TEXTURES: Dictionary = {
 	ChickProfile.HeadAccessory.CAT_EARS: preload("res://assets/sprites/chick/acc_head_1.png"),
-	ChickProfile.HeadAccessory.STRAWBERRY_BERET: preload("res://assets/sprites/chick/acc_head_2.png"),
+	ChickProfile.HeadAccessory.BERET: preload("res://assets/sprites/chick/acc_head_2.png"),
 }
 const TAIL_ACCESSORY_TEXTURES: Dictionary = {
-	ChickProfile.TailAccessory.FRILL_PANTS: preload("res://assets/sprites/chick/acc_tail_1.png"),
-	ChickProfile.TailAccessory.POLKA_BOW: preload("res://assets/sprites/chick/acc_tail_2.png"),
+	ChickProfile.TailAccessory.ROUND_COVER: preload("res://assets/sprites/chick/acc_tail_1.png"),
+	ChickProfile.TailAccessory.FAN_COVER: preload("res://assets/sprites/chick/acc_tail_2.png"),
 }
 const WING_ACCESSORY_TEXTURES: Dictionary = {
-	ChickProfile.WingAccessory.FRILL_CAPE: preload("res://assets/sprites/chick/acc_wing_1.png"),
-	ChickProfile.WingAccessory.CANDY_POUCH: preload("res://assets/sprites/chick/acc_wing_2.png"),
+	ChickProfile.WingAccessory.MUSCLE_ARM: preload("res://assets/sprites/chick/acc_wing_1.png"),
+	ChickProfile.WingAccessory.BRIEFCASE: preload("res://assets/sprites/chick/acc_wing_2.png"),
 }
 
 var profile: ChickProfile

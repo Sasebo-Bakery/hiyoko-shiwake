@@ -56,19 +56,19 @@ func create_profile(elapsed_sec: float, config: GameConfig) -> ChickProfile:
 				0:
 					var head_choices: Array[ChickProfile.HeadAccessory] = [
 						ChickProfile.HeadAccessory.CAT_EARS,
-						ChickProfile.HeadAccessory.STRAWBERRY_BERET,
+						ChickProfile.HeadAccessory.BERET,
 					]
 					p.head_accessory = head_choices[_rng.randi_range(0, head_choices.size() - 1)]
 				1:
 					var tail_choices: Array[ChickProfile.TailAccessory] = [
-						ChickProfile.TailAccessory.FRILL_PANTS,
-						ChickProfile.TailAccessory.POLKA_BOW,
+						ChickProfile.TailAccessory.ROUND_COVER,
+						ChickProfile.TailAccessory.FAN_COVER,
 					]
 					p.tail_accessory = tail_choices[_rng.randi_range(0, tail_choices.size() - 1)]
 				2:
 					var wing_choices: Array[ChickProfile.WingAccessory] = [
-						ChickProfile.WingAccessory.FRILL_CAPE,
-						ChickProfile.WingAccessory.CANDY_POUCH,
+						ChickProfile.WingAccessory.MUSCLE_ARM,
+						ChickProfile.WingAccessory.BRIEFCASE,
 					]
 					p.wing_accessory = wing_choices[_rng.randi_range(0, wing_choices.size() - 1)]
 

@@ -94,11 +94,11 @@
 
 ### 装飾（お邪魔要素）と公平性保証
 
-| 隠す部位 | 実装済み装飾（`ChickProfile`） |
+| 隠す部位 | 実装済み装飾（`ChickProfile` / スプライト） |
 | --- | --- |
-| 頭 (`HEAD`) | 猫耳 (`CAT_EARS`) / いちごベレー帽 (`STRAWBERRY_BERET`) / もこもこ王冠 (`MINI_CROWN`) / フリルボンネット＆リボン (`RIBBON_HEADBAND`) |
-| 尻尾 (`TAIL`) | フリルかぼちゃパンツ (`FRILL_PANTS`) / 大きな水玉リボン (`POLKA_BOW`) |
-| 羽 (`WING`) | フリルケープ (`FRILL_CAPE`) / キャンディポシェット (`CANDY_POUCH`) |
+| 頭 (`HEAD`) | 猫耳 (`CAT_EARS`: `acc_head_1.png`) / 赤いベレー帽 (`BERET`: `acc_head_2.png`) |
+| 尻尾 (`TAIL`) | 水色の半円テールカバー (`ROUND_COVER`: `acc_tail_1.png`) / 水色の扇形テールカバー (`FAN_COVER`: `acc_tail_2.png`) |
+| 羽 (`WING`) | ムキムキの腕 (`MUSCLE_ARM`: `acc_wing_1.png`) / 茶色のカバン (`BRIEFCASE`: `acc_wing_2.png`) |
 
 - **公平性不変条件**: 同時に隠れる部位は最大 2 箇所（`ChickProfile.is_fair()`）。必ず 1 特徴以上が露出する。
 - **ウェーブ進行（カウントダウン終了からの秒数。画面には表示しない）**:
