@@ -7,6 +7,9 @@ signal chick_missed(chick: Chick, world_pos: Vector2)
 signal speed_updated(current_bpm: float, heat_ratio: float, is_advancing: bool)
 
 const CHICK_SCENE: PackedScene = preload("res://entities/chick/chick.tscn")
+const CONVEYOR_FRAME_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_frame.png")
+const CONVEYOR_BELT_SURFACE_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_surface.png")
+const CONVEYOR_BELT_PATTERN_TEXTURE: Texture2D = preload("res://assets/conveyor/conveyor_belt_pattern.png")
 const OUTLINE_COLOR: Color = Color(0.29, 0.18, 0.23)
 const VIEW_WIDTH: float = 1280.0
 const VIEW_HEIGHT: float = 720.0
@@ -14,10 +17,25 @@ const LOOKAHEAD_BEATS: int = 6
 const BELT_HEIGHT: float = 54.0
 ## 空振り時に押した方向のシュートを跳ねさせる強さ（正解時は 1.0）
 const EMPTY_TAP_CHUTE_BOUNCE: float = 0.5
+## 1024x576 で書き出されたコンベアー画像を等倍維持で配置するスケールとオフセット
+const CONVEYOR_ASSET_SCALE: float = 1.16
+const CONVEYOR_OFFSET_X: float = -48.0
+const CONVEYOR_BASE_OFFSET_Y: float = 96.0
+## ベルトの奥行きに合わせてベルト上のひよこを拡大するスケール
+const BELT_CHICK_SCALE: float = 1.45
+const CHICK_FOOT_OFFSET_Y: float = 46.0
+## 画像ローカル座標におけるベルト模様線の間隔(px)と7本分のスパン
+const BELT_PATTERN_STEP_PX: float = 129.0
+const BELT_PATTERN_SPAN_PX: float = 903.0
+const DEFAULT_CONVEYOR_Y: float = 450.0
 
 @export var config: GameConfig
 
 var _spawner: ChickSpawner
+var _conveyor_visuals: Node2D
+var _belt_pattern_a: Sprite2D
+var _belt_pattern_b: Sprite2D
+var _judge_gate_layer: Node2D
 var _chicks_layer: Node2D
 var _active_chicks: Array[Chick] = []
 var _is_running_session: bool = false
@@ -33,7 +51,6 @@ var _next_spawn_beat: int = 1
 
 # ビジュアル演出用アニメーション値
 var _belt_scroll_px: float = 0.0
-var _gear_angle: float = 0.0
 var _gate_pulse: float = 0.0
 var _gate_flash_color: Color = Color.WHITE
 var _gate_flash_alpha: float = 0.0
@@ -46,23 +63,82 @@ func _ready() -> void:
 	if config == null:
 		config = GameConfig.new()
 	_spawner = ChickSpawner.new()
+	_setup_conveyor_visuals()
+	_judge_gate_layer = Node2D.new()
+	_judge_gate_layer.name = "JudgeGateLayer"
+	_judge_gate_layer.z_index = 5
+	_judge_gate_layer.draw.connect(_on_judge_gate_draw)
+	add_child(_judge_gate_layer)
 	_chicks_layer = Node2D.new()
 	_chicks_layer.name = "ChicksLayer"
 	_chicks_layer.z_index = 10
 	add_child(_chicks_layer)
+	_sync_conveyor_visuals_position()
 	queue_redraw()
+
+
+func _setup_conveyor_visuals() -> void:
+	_conveyor_visuals = Node2D.new()
+	_conveyor_visuals.name = "ConveyorVisuals"
+	_conveyor_visuals.z_index = 1
+	_conveyor_visuals.scale = Vector2(CONVEYOR_ASSET_SCALE, CONVEYOR_ASSET_SCALE)
+	add_child(_conveyor_visuals)
+
+	var frame_sprite := Sprite2D.new()
+	frame_sprite.name = "FrameSprite"
+	frame_sprite.centered = false
+	frame_sprite.texture = CONVEYOR_FRAME_TEXTURE
+	_conveyor_visuals.add_child(frame_sprite)
+
+	var belt_surface := Sprite2D.new()
+	belt_surface.name = "BeltSurfaceClip"
+	belt_surface.centered = false
+	belt_surface.texture = CONVEYOR_BELT_SURFACE_TEXTURE
+	belt_surface.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	_conveyor_visuals.add_child(belt_surface)
+
+	_belt_pattern_a = Sprite2D.new()
+	_belt_pattern_a.name = "BeltPatternA"
+	_belt_pattern_a.centered = false
+	_belt_pattern_a.texture = CONVEYOR_BELT_PATTERN_TEXTURE
+	belt_surface.add_child(_belt_pattern_a)
+
+	_belt_pattern_b = Sprite2D.new()
+	_belt_pattern_b.name = "BeltPatternB"
+	_belt_pattern_b.centered = false
+	_belt_pattern_b.texture = CONVEYOR_BELT_PATTERN_TEXTURE
+	belt_surface.add_child(_belt_pattern_b)
+
+	_update_belt_pattern_scroll()
+
+
+func _sync_conveyor_visuals_position() -> void:
+	if _conveyor_visuals != null and config != null:
+		_conveyor_visuals.position = Vector2(
+			CONVEYOR_OFFSET_X,
+			CONVEYOR_BASE_OFFSET_Y + (config.conveyor_y - DEFAULT_CONVEYOR_Y)
+		)
+
+
+func _update_belt_pattern_scroll() -> void:
+	if _belt_pattern_a != null:
+		_belt_pattern_a.position = Vector2(_belt_scroll_px, 0.0)
+	if _belt_pattern_b != null:
+		_belt_pattern_b.position = Vector2(_belt_scroll_px - BELT_PATTERN_SPAN_PX, 0.0)
 
 
 func start_session(p_config: GameConfig) -> void:
 	config = p_config
 	_clear_all_chicks()
 	_spawner.reset()
+	_sync_conveyor_visuals_position()
 
 	_is_running_session = true
 	_is_advancing_input = false
 	_is_fever = false
 	_elapsed_session_sec = 0.0
 	_belt_beat_pos = 0.0
+	_belt_scroll_px = 0.0
 	_set_current_bpm(config.min_run_bpm)
 	_last_beat_index = -1
 	# 助走：最初のひよこを lead_in_beats 拍ぶん後ろに置く（BGM は小節頭から鳴らす）
@@ -73,10 +149,13 @@ func start_session(p_config: GameConfig) -> void:
 	_bottom_chute_bounce = 0.0
 	_bg_beat_pulse = 0.0
 
+	_update_belt_pattern_scroll()
 	_ensure_upcoming_chicks()
 	_update_chick_positions()
 	speed_updated.emit(_current_bpm, _heat_ratio, false)
 	queue_redraw()
+	if _judge_gate_layer != null:
+		_judge_gate_layer.queue_redraw()
 
 
 func stop_session() -> void:
@@ -187,6 +266,8 @@ func _process(delta: float) -> void:
 
 	if not _is_running_session:
 		queue_redraw()
+		if _judge_gate_layer != null:
+			_judge_gate_layer.queue_redraw()
 		return
 
 	# 右キー押下中のみ加速し、離している間は速度を維持する（減速はミス時のみ）
@@ -196,8 +277,8 @@ func _process(delta: float) -> void:
 	var delta_beats: float = (_current_bpm / 60.0) * delta
 	_belt_beat_pos += delta_beats
 	var delta_px: float = delta_beats * config.beat_spacing_px
-	_belt_scroll_px = fposmod(_belt_scroll_px + delta_px, 64.0)
-	_gear_angle += delta_px * 0.028
+	_belt_scroll_px = fposmod(_belt_scroll_px + delta_px / CONVEYOR_ASSET_SCALE, BELT_PATTERN_STEP_PX)
+	_update_belt_pattern_scroll()
 
 	# 拍の頭を越えたらビート演出
 	var new_beat: int = int(floor(_belt_beat_pos))
@@ -211,6 +292,8 @@ func _process(delta: float) -> void:
 
 	speed_updated.emit(_current_bpm, _heat_ratio, _is_advancing_input)
 	queue_redraw()
+	if _judge_gate_layer != null:
+		_judge_gate_layer.queue_redraw()
 
 
 func _set_current_bpm(bpm: float) -> void:
@@ -232,6 +315,7 @@ func _ensure_upcoming_chicks() -> void:
 		var chick: Chick = CHICK_SCENE.instantiate() as Chick
 		var profile: ChickProfile = _spawner.create_profile(_elapsed_session_sec, config)
 		chick.setup(profile, _next_spawn_beat)
+		chick.scale = Vector2.ONE * BELT_CHICK_SCALE
 		chick.fly_finished.connect(_on_chick_fly_finished)
 		_chicks_layer.add_child(chick)
 		_active_chicks.append(chick)
@@ -242,7 +326,7 @@ func _update_chick_positions() -> void:
 	var sortable: Chick = _find_sortable_chick()
 	for chick: Chick in _active_chicks:
 		var x_pos: float = config.judge_zone_x - (float(chick.slot_beat) - _belt_beat_pos) * config.beat_spacing_px
-		chick.position = Vector2(x_pos, config.conveyor_y - 46.0)
+		chick.position = Vector2(x_pos, config.conveyor_y - CHICK_FOOT_OFFSET_Y * BELT_CHICK_SCALE)
 		chick.set_in_judge_zone(chick == sortable)
 
 
@@ -294,8 +378,6 @@ func _draw() -> void:
 	# 脚が下のシュートや矢印に重ならないよう、先に描いて後ろに回す
 	_draw_conveyor_legs()
 	_draw_chutes()
-	_draw_conveyor_belt()
-	_draw_judge_gate()
 
 
 func _draw_background() -> void:
@@ -384,75 +466,31 @@ func _draw_conveyor_legs() -> void:
 		draw_rect(leg_rect, OUTLINE_COLOR, false, 3.5)
 
 
-func _draw_conveyor_belt() -> void:
-	var cy: float = config.conveyor_y
-	var belt_left: float = -40.0
-	var belt_right: float = config.judge_zone_x + config.judge_half_width + 58.0
-	var belt_w: float = belt_right - belt_left
+func _on_judge_gate_draw() -> void:
+	if config == null or _judge_gate_layer == null:
+		return
 
-	# ベルト上面（ひよこが乗るラインを強調：桜井・判定のある床を強調）
-	var top_strip := Rect2(belt_left, cy - 6.0, belt_w, 16.0)
-	draw_rect(top_strip, Color(0.99, 0.80, 0.87) if _is_fever else Color(0.55, 0.86, 0.82), true)
-
-	# 動くキャンディ縞模様
-	var stripe_col: Color = Color(1.0, 0.62, 0.78) if _is_fever else Color(0.38, 0.73, 0.70)
-	var sx: float = belt_left - 64.0 + _belt_scroll_px
-	while sx < belt_right:
-		var clip_left: float = maxf(sx, belt_left)
-		var clip_right: float = minf(sx + 26.0, belt_right)
-		if clip_right > clip_left:
-			draw_rect(Rect2(clip_left, cy - 6.0, clip_right - clip_left, 16.0), stripe_col, true)
-		sx += 64.0
-
-	# ベルト本体フレーム
-	var frame_rect := Rect2(belt_left, cy + 10.0, belt_w, BELT_HEIGHT - 10.0)
-	draw_rect(frame_rect, Color(0.98, 0.96, 0.92), true)
-	draw_rect(Rect2(belt_left, cy - 6.0, belt_w, BELT_HEIGHT + 6.0), OUTLINE_COLOR, false, 4.0)
-	draw_line(Vector2(belt_left, cy + 10.0), Vector2(belt_right, cy + 10.0), OUTLINE_COLOR, 3.0)
-
-	# 回転するローラーギア
-	var gear_y: float = cy + 32.0
-	var gx: float = 55.0
-	while gx < belt_right - 15.0:
-		_draw_roller_gear(Vector2(gx, gear_y), 16.0)
-		gx += 118.0
-	_draw_roller_gear(Vector2(belt_right - 8.0, gear_y), 19.0)
-
-
-func _draw_roller_gear(center: Vector2, radius: float) -> void:
-	draw_circle(center, radius, Color(1.0, 0.85, 0.45))
-	draw_arc(center, radius, 0.0, TAU, 20, OUTLINE_COLOR, 3.0, true)
-	for i: int in range(4):
-		var a: float = _gear_angle + float(i) * (PI * 0.5)
-		var p1: Vector2 = center + Vector2(cos(a), sin(a)) * (radius * 0.75)
-		var p2: Vector2 = center - Vector2(cos(a), sin(a)) * (radius * 0.75)
-		draw_line(p1, p2, OUTLINE_COLOR, 2.4, true)
-	draw_circle(center, 5.0, Color.WHITE)
-	draw_arc(center, 5.0, 0.0, TAU, 12, OUTLINE_COLOR, 2.2, true)
-
-
-func _draw_judge_gate() -> void:
 	var jx: float = config.judge_zone_x
 	var cy: float = config.conveyor_y
 	var hw: float = config.judge_half_width
-	var gate_h: float = 154.0
-	var gate_top: float = cy - gate_h + 6.0
+	var gate_h: float = 196.0
+	var gate_top: float = cy - gate_h + 14.0
 
 	# 判定エリア背景の淡いスキャン光
 	var pulse_expand: float = _gate_pulse * 6.0
 	var gate_rect := Rect2(jx - hw - pulse_expand * 0.5, gate_top - pulse_expand * 0.5, hw * 2.0 + pulse_expand, gate_h + pulse_expand)
 	var bg_fill: Color = Color(1.0, 0.94, 0.75, 0.30 + _gate_pulse * 0.16) if _is_fever else Color(1.0, 1.0, 1.0, 0.36 + _gate_pulse * 0.14)
-	draw_rect(gate_rect, bg_fill, true)
+	_judge_gate_layer.draw_rect(gate_rect, bg_fill, true)
 
 	# ジャスト拍（ON-BEAT）中心ライン
 	var perfect_rect := Rect2(jx - config.perfect_half_width, gate_top + 6.0, config.perfect_half_width * 2.0, gate_h - 12.0)
-	draw_rect(perfect_rect, Color(1.0, 0.86, 0.35, 0.16 + _gate_pulse * 0.18), true)
-	draw_line(Vector2(jx, gate_top + 4.0), Vector2(jx, cy - 8.0), Color(1.0, 0.65, 0.35, 0.35), 2.5, true)
+	_judge_gate_layer.draw_rect(perfect_rect, Color(1.0, 0.86, 0.35, 0.16 + _gate_pulse * 0.18), true)
+	_judge_gate_layer.draw_line(Vector2(jx, gate_top + 4.0), Vector2(jx, cy - 8.0), Color(1.0, 0.65, 0.35, 0.35), 2.5, true)
 
 	# 判定成功／失敗フラッシュ
 	if _gate_flash_alpha > 0.01:
 		var fc := Color(_gate_flash_color.r, _gate_flash_color.g, _gate_flash_color.b, _gate_flash_alpha * 0.48)
-		draw_rect(gate_rect, fc, true)
+		_judge_gate_layer.draw_rect(gate_rect, fc, true)
 
 	# 四隅のポップなL字ブラケット（スキャナー枠）
 	var bracket_col: Color = Color(1.0, 0.42, 0.68) if _is_fever else Color(1.0, 0.55, 0.35)
@@ -474,5 +512,5 @@ func _draw_judge_gate() -> void:
 		var d: Vector2 = dirs[i]
 		var p_h: Vector2 = c + Vector2(blen * d.x, 0.0)
 		var p_v: Vector2 = c + Vector2(0.0, blen * d.y)
-		draw_polyline(PackedVector2Array([p_h, c, p_v]), OUTLINE_COLOR, 9.0, true)
-		draw_polyline(PackedVector2Array([p_h, c, p_v]), bracket_col, 4.8, true)
+		_judge_gate_layer.draw_polyline(PackedVector2Array([p_h, c, p_v]), OUTLINE_COLOR, 9.0, true)
+		_judge_gate_layer.draw_polyline(PackedVector2Array([p_h, c, p_v]), bracket_col, 4.8, true)
